@@ -22,15 +22,6 @@ const primaryButtonClass =
 const secondaryButtonClass =
   "inline-flex items-center justify-center rounded-xl border border-slate-600 bg-[#20242c] px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-slate-500 hover:bg-[#343945] hover:text-white";
 
-const tabBaseClass =
-  "inline-flex h-11 w-11 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-blue-400";
-
-const tabActiveClass =
-  "border-blue-600 bg-blue-600 text-white hover:bg-blue-500";
-
-const tabInactiveClass =
-  "border-slate-600 bg-[#20242c] text-slate-300 hover:border-slate-500 hover:bg-[#343945] hover:text-white";
-
 export default function AdminPage() {
   const router = useRouter();
 
@@ -262,10 +253,10 @@ export default function AdminPage() {
   }
 
   const tabs = [
-    { value: "checkins", label: "Manifest penumpang" },
-    { value: "buses", label: "Data bus" },
-    { value: "poolings", label: "Data pooling" },
-    { value: "shifts", label: "Data shift" },
+    { value: "checkins", label: "Manifest", title: "Manifest penumpang" },
+    { value: "buses", label: "Bus", title: "Data bus" },
+    { value: "poolings", label: "Pooling", title: "Data pooling" },
+    { value: "shifts", label: "Shift", title: "Data shift" },
   ] as const;
 
   const sectionTitle =
@@ -279,7 +270,8 @@ export default function AdminPage() {
 
   return (
     <main className="min-h-screen bg-black text-white">
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      {/* pb-32 memberi ruang agar konten tidak tertutup navigasi bawah */}
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 pb-32 sm:px-6 sm:py-8 sm:pb-32 lg:px-8">
 
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4">
@@ -302,7 +294,6 @@ export default function AdminPage() {
               <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
                 Dashboard Admin
               </h1>
-
             </div>
           </div>
 
@@ -316,28 +307,8 @@ export default function AdminPage() {
           </button>
         </header>
 
-        {/* Navigasi dan filter */}
+        {/* Filter / form tambah data */}
         <section className={panelClass}>
-          <div className="flex flex-wrap gap-2">
-            {tabs.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                title={label}
-                aria-label={label}
-                aria-pressed={kind === value}
-                onClick={() => setKind(value)}
-                className={`${tabBaseClass} ${
-                  kind === value ? tabActiveClass : tabInactiveClass
-                }`}
-              >
-                <TabIcon kind={value} />
-              </button>
-            ))}
-          </div>
-
-          <div className="h-px bg-slate-700/80" />
-
           {kind === "checkins" ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className={labelClass}>
@@ -703,21 +674,52 @@ export default function AdminPage() {
               </tbody>
             </table>
           </div>
-
-
         </section>
 
         <footer className="pb-4 text-center text-xs text-slate-600">
           Sarana Go · Sistem Manajemen Transportasi
         </footer>
       </div>
+
+      {/* Navigasi bawah (floating) */}
+      <nav
+        aria-label="Navigasi dashboard"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-4 sm:pb-6"
+      >
+        <div className="pointer-events-auto grid w-full max-w-xl grid-cols-4 gap-1 rounded-full border border-white/15 bg-[#3b3b3d]/90 p-2 shadow-2xl shadow-black/60 backdrop-blur-xl">
+          {tabs.map(({ value, label, title }) => {
+            const active = kind === value;
+
+            return (
+              <button
+                key={value}
+                type="button"
+                title={title}
+                aria-label={title}
+                aria-current={active ? "page" : undefined}
+                onClick={() => setKind(value)}
+                className={`flex flex-col items-center justify-center gap-1 rounded-full px-2 py-2.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
+                  active
+                    ? "bg-white/10 text-blue-400"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
+                }`}
+              >
+                <TabIcon kind={value} />
+                <span className="text-xs font-medium leading-none sm:text-sm">
+                  {label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </main>
   );
 }
 
 function TabIcon({ kind }: { kind: Kind }) {
   const common = {
-    className: "h-5 w-5",
+    className: "h-6 w-6 sm:h-7 sm:w-7",
     viewBox: "0 0 24 24",
     fill: "none",
     stroke: "currentColor",
