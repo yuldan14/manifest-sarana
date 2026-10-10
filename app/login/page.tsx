@@ -47,7 +47,7 @@ export default function LoginPage() {
   }
 
   const inputClass =
-    "mt-2 w-full rounded-xl border border-slate-600/80 bg-[#20242c] px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
+    "mt-2 w-full rounded-xl border border-slate-600/80 bg-[#20242c] px-4 py-3 text-sm text-gray-600 placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
 
   const labelClass = "block text-sm font-medium text-slate-300";
 
