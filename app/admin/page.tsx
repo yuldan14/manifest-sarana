@@ -9,6 +9,24 @@ type Row = Record<string, any>;
 
 type Kind = "buses" | "poolings" | "shifts" | "checkins";
 
+type FormState = {
+  code: string;
+  name: string;
+  capacity: string;
+  location: string;
+  start_time: string;
+  end_time: string;
+};
+
+const emptyForm: FormState = {
+  code: "",
+  name: "",
+  capacity: "40",
+  location: "",
+  start_time: "06:00",
+  end_time: "18:00",
+};
+
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-slate-600 bg-[#20242c] px-3.5 py-2.5 text-sm text-gray-600 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
 
@@ -21,7 +39,10 @@ const primaryButtonClass =
   "inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-50";
 
 const secondaryButtonClass =
-  "inline-flex items-center justify-center rounded-xl border border-slate-600 bg-[#20242c] px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-slate-500 hover:bg-[#343945] hover:text-white";
+  "inline-flex items-center justify-center rounded-xl border border-slate-600 bg-[#20242c] px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-slate-500 hover:bg-[#343945] hover:text-white disabled:cursor-not-allowed disabled:opacity-50";
+
+const dangerButtonClass =
+  "inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-400 disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -40,14 +61,26 @@ export default function AdminPage() {
   const [poolings, setPoolings] = useState<Row[]>([]);
   const [shifts, setShifts] = useState<Row[]>([]);
 
-  const [form, setForm] = useState({
-    code: "",
-    name: "",
-    capacity: "40",
-    location: "",
-    start_time: "06:00",
-    end_time: "18:00",
-  });
+  const [form, setForm] = useState<FormState>(emptyForm);
+
+  // Edit
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [editForm, setEditForm] = useState<FormState>(emptyForm);
+  const [saving, setSaving] = useState(false);
+
+  // Hapus
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    label: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Error di dalam modal & popup sukses
+  const [modalError, setModalError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  const entityLabel =
+    kind === "buses" ? "bus" : kind === "poolings" ? "pooling" : "shift";
 
   async function adminRequest(url: string, init?: RequestInit) {
     const response = await fetch(url, init);
@@ -112,31 +145,33 @@ export default function AdminPage() {
     if (!loading) void loadRows();
   }, [kind, date, busFilter, poolFilter, shiftFilter, loading]);
 
+  // Popup sukses hilang otomatis
+  useEffect(() => {
+    if (!success) return;
+
+    const timer = setTimeout(() => setSuccess(""), 1800);
+    return () => clearTimeout(timer);
+  }, [success]);
+
+  // Tutup modal dengan tombol Escape
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+
+      if (editing && !saving) closeEdit();
+      if (deleteTarget && !deleting) closeDelete();
+    }
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing, saving, deleteTarget, deleting]);
+
   async function addMaster(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError("");
 
     try {
-      const data =
-        kind === "buses"
-          ? {
-              code: form.code.trim().toUpperCase(),
-              name: form.name.trim(),
-              capacity: Number(form.capacity),
-            }
-          : kind === "poolings"
-            ? {
-                name: form.name.trim(),
-                location: form.location.trim() || null,
-              }
-            : kind === "shifts"
-              ? {
-                  name: form.name.trim(),
-                  start_time: form.start_time,
-                  end_time: form.end_time,
-                }
-              : null;
-
+      const data = buildPayload(kind, form);
       if (!data) return;
 
       await adminRequest("/api/admin", {
@@ -149,17 +184,11 @@ export default function AdminPage() {
         }),
       });
 
-      setForm({
-        code: "",
-        name: "",
-        capacity: "40",
-        location: "",
-        start_time: "06:00",
-        end_time: "18:00",
-      });
+      setForm(emptyForm);
 
       await loadMasters();
       await loadRows();
+      setSuccess("Data berhasil ditambahkan");
     } catch (err) {
       setError(
         err instanceof Error
@@ -169,53 +198,101 @@ export default function AdminPage() {
     }
   }
 
-  async function toggleActive(row: Row) {
-    if (kind === "checkins") return;
+  /* ---------- Edit ---------- */
 
-    setError("");
+  function openEdit(row: Row) {
+    setModalError("");
+    setEditing(row);
+    setEditForm({
+      code: row.code ?? "",
+      name: row.name ?? "",
+      capacity: String(row.capacity ?? "40"),
+      location: row.location ?? "",
+      start_time: row.start_time?.slice(0, 5) ?? "06:00",
+      end_time: row.end_time?.slice(0, 5) ?? "18:00",
+    });
+  }
+
+  function closeEdit() {
+    setEditing(null);
+    setModalError("");
+  }
+
+  async function submitEdit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!editing || saving) return;
+
+    setModalError("");
+    setSaving(true);
 
     try {
+      const data = buildPayload(kind, editForm);
+      if (!data) return;
+
       await adminRequest("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "toggle",
+          action: "update",
           entity: kind,
-          id: row.id,
-          active: !row.active,
+          id: editing.id,
+          data,
         }),
       });
 
+      closeEdit();
       await loadMasters();
       await loadRows();
+      setSuccess("Data berhasil diperbarui");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal mengubah status."
+      setModalError(
+        err instanceof Error ? err.message : "Gagal memperbarui data."
       );
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function deleteCheckin(id: string) {
-    if (!confirm("Hapus data check-in ini?")) return;
+  /* ---------- Hapus ---------- */
 
-    setError("");
+  function openDelete(id: string, label: string) {
+    setModalError("");
+    setDeleteTarget({ id, label });
+  }
+
+  function closeDelete() {
+    setDeleteTarget(null);
+    setModalError("");
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return;
+
+    setModalError("");
+    setDeleting(true);
 
     try {
+      const body =
+        kind === "checkins"
+          ? { action: "deleteCheckin", id: deleteTarget.id }
+          : { action: "delete", entity: kind, id: deleteTarget.id };
+
       await adminRequest("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "deleteCheckin", id }),
+        body: JSON.stringify(body),
       });
 
+      closeDelete();
+      await loadMasters();
       await loadRows();
+      setSuccess("Data berhasil dihapus");
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menghapus check-in."
+      setModalError(
+        err instanceof Error ? err.message : "Gagal menghapus data."
       );
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -271,6 +348,8 @@ export default function AdminPage() {
 
   return (
     <main className="flex min-h-screen flex-col bg-black text-white">
+      <style>{animationCss}</style>
+
       <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 
         {/* Header */}
@@ -374,109 +453,15 @@ export default function AdminPage() {
               onSubmit={addMaster}
               className="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4"
             >
-              {kind === "buses" && (
-                <label className={labelClass}>
-                  Kode bus
-                  <input
-                    value={form.code}
-                    onChange={(e) =>
-                      setForm({ ...form, code: e.target.value })
-                    }
-                    required
-                    placeholder="BUS-003"
-                    className={inputClass}
-                  />
-                </label>
-              )}
-
-              <label className={labelClass}>
-                {kind === "buses"
-                  ? "Nama bus"
-                  : kind === "poolings"
-                    ? "Nama pooling"
-                    : "Nama shift"}
-                <input
-                  value={form.name}
-                  onChange={(e) =>
-                    setForm({ ...form, name: e.target.value })
-                  }
-                  required
-                  className={inputClass}
-                />
-              </label>
-
-              {kind === "buses" && (
-                <label className={labelClass}>
-                  Kapasitas
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.capacity}
-                    onChange={(e) =>
-                      setForm({ ...form, capacity: e.target.value })
-                    }
-                    required
-                    className={inputClass}
-                  />
-                </label>
-              )}
-
-              {kind === "poolings" && (
-                <label className={labelClass}>
-                  Lokasi (opsional)
-                  <input
-                    value={form.location}
-                    onChange={(e) =>
-                      setForm({ ...form, location: e.target.value })
-                    }
-                    className={inputClass}
-                  />
-                </label>
-              )}
-
-              {kind === "shifts" && (
-                <>
-                  <label className={labelClass}>
-                    Jam mulai
-                    <input
-                      type="time"
-                      value={form.start_time}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          start_time: e.target.value,
-                        })
-                      }
-                      required
-                      className={inputClass}
-                    />
-                  </label>
-
-                  <label className={labelClass}>
-                    Jam selesai
-                    <input
-                      type="time"
-                      value={form.end_time}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          end_time: e.target.value,
-                        })
-                      }
-                      required
-                      className={inputClass}
-                    />
-                  </label>
-                </>
-              )}
+              <MasterFields
+                kind={kind}
+                form={form}
+                setForm={setForm}
+                showCodePlaceholder
+              />
 
               <button type="submit" className={primaryButtonClass}>
-                + Tambah{" "}
-                {kind === "buses"
-                  ? "bus"
-                  : kind === "poolings"
-                    ? "pooling"
-                    : "shift"}
+                + Tambah {entityLabel}
               </button>
             </form>
           )}
@@ -507,7 +492,7 @@ export default function AdminPage() {
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-700/80">
-            <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead className="bg-[#20242c] text-xs uppercase tracking-wider text-slate-400">
                 <tr>
                   {kind === "checkins" ? (
@@ -526,14 +511,12 @@ export default function AdminPage() {
                       <th className="px-4 py-3.5">Kode</th>
                       <th className="px-4 py-3.5">Nama bus</th>
                       <th className="px-4 py-3.5">Kapasitas</th>
-                      <th className="px-4 py-3.5">Status</th>
                       <th className="px-4 py-3.5">Aksi</th>
                     </>
                   ) : kind === "poolings" ? (
                     <>
                       <th className="px-4 py-3.5">Nama</th>
                       <th className="px-4 py-3.5">Lokasi</th>
-                      <th className="px-4 py-3.5">Status</th>
                       <th className="px-4 py-3.5">Aksi</th>
                     </>
                   ) : (
@@ -541,7 +524,6 @@ export default function AdminPage() {
                       <th className="px-4 py-3.5">Nama shift</th>
                       <th className="px-4 py-3.5">Mulai</th>
                       <th className="px-4 py-3.5">Selesai</th>
-                      <th className="px-4 py-3.5">Status</th>
                       <th className="px-4 py-3.5">Aksi</th>
                     </>
                   )}
@@ -580,13 +562,14 @@ export default function AdminPage() {
                           )}
                         </td>
                         <td className="px-4 py-3.5">
-                          <button
-                            type="button"
-                            className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-400 transition hover:bg-red-500/20"
-                            onClick={() => deleteCheckin(r.id)}
-                          >
-                            Hapus
-                          </button>
+                          <DeleteButton
+                            onClick={() =>
+                              openDelete(
+                                r.id,
+                                r.profiles?.full_name ?? "check-in ini"
+                              )
+                            }
+                          />
                         </td>
                       </>
                     ) : kind === "buses" ? (
@@ -601,12 +584,11 @@ export default function AdminPage() {
                           {r.capacity}
                         </td>
                         <td className="px-4 py-3.5">
-                          <StatusBadge active={r.active} />
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <ToggleButton
-                            active={r.active}
-                            onClick={() => toggleActive(r)}
+                          <RowActions
+                            onEdit={() => openEdit(r)}
+                            onDelete={() =>
+                              openDelete(r.id, `${r.code} — ${r.name}`)
+                            }
                           />
                         </td>
                       </>
@@ -619,12 +601,9 @@ export default function AdminPage() {
                           {r.location ?? "—"}
                         </td>
                         <td className="px-4 py-3.5">
-                          <StatusBadge active={r.active} />
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <ToggleButton
-                            active={r.active}
-                            onClick={() => toggleActive(r)}
+                          <RowActions
+                            onEdit={() => openEdit(r)}
+                            onDelete={() => openDelete(r.id, r.name)}
                           />
                         </td>
                       </>
@@ -640,12 +619,9 @@ export default function AdminPage() {
                           {r.end_time?.slice(0, 5)}
                         </td>
                         <td className="px-4 py-3.5">
-                          <StatusBadge active={r.active} />
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <ToggleButton
-                            active={r.active}
-                            onClick={() => toggleActive(r)}
+                          <RowActions
+                            onEdit={() => openEdit(r)}
+                            onDelete={() => openDelete(r.id, r.name)}
                           />
                         </td>
                       </>
@@ -656,7 +632,7 @@ export default function AdminPage() {
                 {rows.length === 0 && (
                   <tr>
                     <td
-                      colSpan={kind === "checkins" ? 8 : 5}
+                      colSpan={kind === "checkins" ? 8 : 4}
                       className="px-4 py-12 text-center"
                     >
                       <div className="flex flex-col items-center gap-2">
@@ -675,7 +651,6 @@ export default function AdminPage() {
             </table>
           </div>
         </section>
-
       </div>
 
       <Footer />
@@ -712,7 +687,360 @@ export default function AdminPage() {
           })}
         </div>
       </nav>
+
+      {/* Modal edit */}
+      {editing && (
+        <Modal onClose={saving ? undefined : closeEdit}>
+          <form onSubmit={submitEdit} className="grid gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-blue-400">
+                Edit data
+              </p>
+              <h3 className="mt-1 text-lg font-bold text-white">
+                Ubah data {entityLabel}
+              </h3>
+            </div>
+
+            <div className="grid gap-4">
+              <MasterFields
+                kind={kind}
+                form={editForm}
+                setForm={setEditForm}
+              />
+            </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+              >
+                {modalError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-1">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={closeEdit}
+                disabled={saving}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className={primaryButtonClass}
+                disabled={saving}
+              >
+                {saving ? "Menyimpan..." : "Simpan perubahan"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Modal konfirmasi hapus */}
+      {deleteTarget && (
+        <Modal onClose={deleting ? undefined : closeDelete}>
+          <div className="grid gap-4">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-500/15 text-red-400">
+              <svg
+                className="h-7 w-7"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 6h18M8 6V4h8v2m-9 0l1 14h8l1-14M10 11v6M14 11v6" />
+              </svg>
+            </div>
+
+            <div className="text-center">
+              <h3 className="text-lg font-bold text-white">
+                Hapus data ini?
+              </h3>
+              <p className="mt-2 text-sm text-slate-400">
+                Anda akan menghapus{" "}
+                <span className="font-semibold text-slate-200">
+                  {deleteTarget.label}
+                </span>
+                . Tindakan ini tidak dapat dibatalkan.
+              </p>
+            </div>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+              >
+                {modalError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={closeDelete}
+                disabled={deleting}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className={dangerButtonClass}
+                onClick={confirmDelete}
+                disabled={deleting}
+              >
+                {deleting ? "Menghapus..." : "Ya, hapus"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* Popup sukses animasi ceklis */}
+      {success && <SuccessPopup message={success} />}
     </main>
+  );
+}
+
+/* ---------- Helper ---------- */
+
+function buildPayload(kind: Kind, f: FormState) {
+  if (kind === "buses") {
+    return {
+      code: f.code.trim().toUpperCase(),
+      name: f.name.trim(),
+      capacity: Number(f.capacity),
+    };
+  }
+
+  if (kind === "poolings") {
+    return {
+      name: f.name.trim(),
+      location: f.location.trim() || null,
+    };
+  }
+
+  if (kind === "shifts") {
+    return {
+      name: f.name.trim(),
+      start_time: f.start_time,
+      end_time: f.end_time,
+    };
+  }
+
+  return null;
+}
+
+const animationCss = `
+@keyframes sg-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes sg-pop-in {
+  0% { opacity: 0; transform: scale(.85) translateY(8px) }
+  100% { opacity: 1; transform: scale(1) translateY(0) }
+}
+@keyframes sg-draw { to { stroke-dashoffset: 0 } }
+.sg-fade-in { animation: sg-fade-in .18s ease-out both }
+.sg-pop-in { animation: sg-pop-in .25s cubic-bezier(.2,.9,.3,1.2) both }
+.sg-circle {
+  stroke-dasharray: 164; stroke-dashoffset: 164;
+  animation: sg-draw .55s ease-out .1s forwards;
+}
+.sg-check {
+  stroke-dasharray: 40; stroke-dashoffset: 40;
+  animation: sg-draw .35s ease-out .55s forwards;
+}
+`;
+
+function MasterFields({
+  kind,
+  form,
+  setForm,
+  showCodePlaceholder,
+}: {
+  kind: Kind;
+  form: FormState;
+  setForm: (value: FormState) => void;
+  showCodePlaceholder?: boolean;
+}) {
+  return (
+    <>
+      {kind === "buses" && (
+        <label className={labelClass}>
+          Kode bus
+          <input
+            value={form.code}
+            onChange={(e) => setForm({ ...form, code: e.target.value })}
+            required
+            placeholder={showCodePlaceholder ? "BUS-003" : undefined}
+            className={inputClass}
+          />
+        </label>
+      )}
+
+      <label className={labelClass}>
+        {kind === "buses"
+          ? "Nama bus"
+          : kind === "poolings"
+            ? "Nama pooling"
+            : "Nama shift"}
+        <input
+          value={form.name}
+          onChange={(e) => setForm({ ...form, name: e.target.value })}
+          required
+          className={inputClass}
+        />
+      </label>
+
+      {kind === "buses" && (
+        <label className={labelClass}>
+          Kapasitas
+          <input
+            type="number"
+            min="1"
+            value={form.capacity}
+            onChange={(e) =>
+              setForm({ ...form, capacity: e.target.value })
+            }
+            required
+            className={inputClass}
+          />
+        </label>
+      )}
+
+      {kind === "poolings" && (
+        <label className={labelClass}>
+          Lokasi (opsional)
+          <input
+            value={form.location}
+            onChange={(e) =>
+              setForm({ ...form, location: e.target.value })
+            }
+            className={inputClass}
+          />
+        </label>
+      )}
+
+      {kind === "shifts" && (
+        <>
+          <label className={labelClass}>
+            Jam mulai
+            <input
+              type="time"
+              value={form.start_time}
+              onChange={(e) =>
+                setForm({ ...form, start_time: e.target.value })
+              }
+              required
+              className={inputClass}
+            />
+          </label>
+
+          <label className={labelClass}>
+            Jam selesai
+            <input
+              type="time"
+              value={form.end_time}
+              onChange={(e) =>
+                setForm({ ...form, end_time: e.target.value })
+              }
+              required
+              className={inputClass}
+            />
+          </label>
+        </>
+      )}
+    </>
+  );
+}
+
+function Modal({
+  children,
+  onClose,
+}: {
+  children: React.ReactNode;
+  onClose?: () => void;
+}) {
+  return (
+    <div
+      className="sg-fade-in fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4 backdrop-blur-sm"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose?.();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="sg-pop-in max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-700/70 bg-[#292d35] p-5 shadow-2xl shadow-black/50 sm:p-6"
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SuccessPopup({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="sg-fade-in pointer-events-none fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+    >
+      <div className="sg-pop-in flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border border-emerald-500/20 bg-[#292d35] px-6 py-8 text-center shadow-2xl shadow-black/50">
+        <svg
+          className="h-20 w-20"
+          viewBox="0 0 64 64"
+          fill="none"
+          stroke="#34d399"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle className="sg-circle" cx="32" cy="32" r="26" />
+          <path className="sg-check" d="M20 33l8 8 16-17" />
+        </svg>
+
+        <p className="text-base font-bold text-white">{message}</p>
+      </div>
+    </div>
+  );
+}
+
+function RowActions({
+  onEdit,
+  onDelete,
+}: {
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        className="rounded-lg border border-blue-500/20 bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-300 transition hover:bg-blue-500/20"
+        onClick={onEdit}
+      >
+        Edit
+      </button>
+      <DeleteButton onClick={onDelete} />
+    </div>
+  );
+}
+
+function DeleteButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-400 transition hover:bg-red-500/20"
+      onClick={onClick}
+    >
+      Hapus
+    </button>
   );
 }
 
@@ -767,46 +1095,5 @@ function TabIcon({ kind }: { kind: Kind }) {
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v5l3 2" />
     </svg>
-  );
-}
-
-function StatusBadge({ active }: { active: boolean }) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${
-        active
-          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
-          : "border-slate-600 bg-slate-700/40 text-slate-400"
-      }`}
-    >
-      <span
-        className={`h-1.5 w-1.5 rounded-full ${
-          active ? "bg-emerald-400" : "bg-slate-500"
-        }`}
-      />
-      {active ? "Aktif" : "Nonaktif"}
-    </span>
-  );
-}
-
-function ToggleButton({
-  active,
-  onClick,
-}: {
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className={`whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-        active
-          ? "border-amber-500/20 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20"
-          : "border-emerald-500/20 bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20"
-      }`}
-      onClick={onClick}
-    >
-      {active ? "Nonaktifkan" : "Aktifkan"}
-    </button>
   );
 }

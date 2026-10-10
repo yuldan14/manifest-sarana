@@ -1,15 +1,26 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 type FooterProps = {
   developer?: string;
   appName?: string;
   version?: string;
 };
 
+// Tahun awal dipakai saat prerender (nilai tetap), lalu diperbarui di browser
+const FALLBACK_YEAR = 2026;
+
 export default function Footer({
   developer = "Yuldan Nur Addinsyah",
   appName = "Sarana Go",
-  version = "v1.0.0",
 }: FooterProps) {
-  const year = new Date().getFullYear();
+  const [year, setYear] = useState(FALLBACK_YEAR);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setYear(new Date().getFullYear());
+  }, []);
 
   return (
     // pb-28 memberi ruang agar tidak tertutup navigasi bawah yang fixed
