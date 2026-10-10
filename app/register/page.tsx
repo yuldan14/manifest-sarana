@@ -59,8 +59,7 @@ export default function RegisterPage() {
     }
   }
 
-  const inputClass =
-    "mt-2 w-full rounded-xl border border-slate-600/80 bg-blue-600 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
+
 
   const labelClass = "block text-sm font-medium text-slate-300";
 
@@ -80,9 +79,9 @@ export default function RegisterPage() {
         >
           {/* Logo dan identitas aplikasi */}
           <div className="flex flex-col items-center pb-2 text-center">
-            <div className="mb-5 flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-slate-600/60 bg-[#20242c] p-2 shadow-lg">
+            <div className="mb-5 flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl">
               <Image
-                src="/icon.png"
+                src="/logo.png"
                 alt="Logo Manifest Sarana"
                 width={72}
                 height={72}
@@ -111,7 +110,7 @@ export default function RegisterPage() {
               maxLength={100}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className={inputClass}
+              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
               placeholder="Masukkan nama lengkap"
               autoComplete="name"
               disabled={loading}
@@ -127,7 +126,7 @@ export default function RegisterPage() {
               maxLength={32}
               value={sid}
               onChange={(e) => setSid(e.target.value.toUpperCase())}
-              className={inputClass}
+              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
               placeholder="Masukkan nomor SID"
               autoComplete="username"
               disabled={loading}
@@ -142,7 +141,7 @@ export default function RegisterPage() {
               onChange={(e) =>
                 setRole(e.target.value as "karyawan" | "driver")
               }
-              className={`${inputClass} cursor-pointer`}
+              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
               disabled={loading}
             >
               <option value="karyawan">Karyawan</option>
@@ -160,7 +159,7 @@ export default function RegisterPage() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
+              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
               placeholder="Minimal 8 karakter"
               autoComplete="new-password"
               disabled={loading}
@@ -177,7 +176,7 @@ export default function RegisterPage() {
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className={inputClass}
+              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
               placeholder="Ulangi password Anda"
               autoComplete="new-password"
               disabled={loading}
