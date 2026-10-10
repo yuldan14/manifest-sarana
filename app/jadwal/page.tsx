@@ -240,7 +240,7 @@ export default function JadwalPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#101216] px-4 py-6 text-gray-100 md:px-8 md:py-8">
+    <main className="min-h-screen bg-black px-4 py-6 text-gray-100 md:px-8 md:py-8">
       <div className="mx-auto grid max-w-6xl gap-5">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#343943] bg-[#292d35] p-4 shadow-lg shadow-black/10 md:p-5">
