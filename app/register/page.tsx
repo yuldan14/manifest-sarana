@@ -64,7 +64,7 @@ export default function RegisterPage() {
   const labelClass = "block text-sm font-medium text-slate-300";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-[#101216] px-4 py-10 text-white">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10 text-white">
 
       {/* Dekorasi latar */}
       <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/10 blur-[100px]" />
