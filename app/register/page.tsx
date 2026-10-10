@@ -1,4 +1,3 @@
-
 "use client";
 
 import Image from "next/image";
@@ -51,28 +50,22 @@ export default function RegisterPage() {
       router.replace("/");
       router.refresh();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Terjadi kesalahan."
-      );
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
     } finally {
       setLoading(false);
     }
   }
 
-
-
   const labelClass = "block text-sm font-medium text-slate-300";
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10 text-white">
-
       {/* Dekorasi latar */}
       <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/10 blur-[100px]" />
       <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-indigo-500/10 blur-[120px]" />
 
       {/* Kontainer utama */}
       <div className="relative z-10 w-full max-w-md">
-
         <form
           onSubmit={handleSubmit}
           className="space-y-5 rounded-3xl border border-slate-700/70 bg-[#292d35] p-6 shadow-2xl shadow-black/30 sm:p-9"
@@ -97,13 +90,10 @@ export default function RegisterPage() {
             <h1 className="mt-3 text-2xl font-bold tracking-tight text-white">
               Buat akun baru
             </h1>
-
-
           </div>
 
           {/* Nama lengkap */}
           <label className={labelClass}>
-            Nama lengkap
             <input
               required
               minLength={2}
@@ -111,7 +101,7 @@ export default function RegisterPage() {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
-              placeholder="Masukkan nama lengkap"
+              placeholder="Nama Lengkap"
               autoComplete="name"
               disabled={loading}
             />
@@ -119,7 +109,6 @@ export default function RegisterPage() {
 
           {/* Nomor SID */}
           <label className={labelClass}>
-            Nomor SID
             <input
               required
               minLength={3}
@@ -127,7 +116,7 @@ export default function RegisterPage() {
               value={sid}
               onChange={(e) => setSid(e.target.value.toUpperCase())}
               className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
-              placeholder="Masukkan nomor SID"
+              placeholder="Nomor SID"
               autoComplete="username"
               disabled={loading}
             />
@@ -135,13 +124,10 @@ export default function RegisterPage() {
 
           {/* Pilihan role */}
           <label className={labelClass}>
-            Daftar sebagai
             <select
               value={role}
-              onChange={(e) =>
-                setRole(e.target.value as "karyawan" | "driver")
-              }
-              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-gray-600 placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
+              onChange={(e) => setRole(e.target.value as "karyawan" | "driver")}
+              className="mt-2 w-full cursor-pointer appearance-none rounded-xl border border-slate-600/80 bg-black bg-[url('data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20viewBox=%270%200%2024%2024%27%20fill=%27none%27%20stroke=%27%239ca3af%27%20stroke-width=%272%27%3E%3Cpath%20stroke-linecap=%27round%27%20stroke-linejoin=%27round%27%20d=%27M19%209l-7%207-7-7%27/%3E%3C/svg%3E')] bg-[length:1.1rem] bg-[right_1rem_center] bg-no-repeat py-3 pl-4 pr-11 text-sm text-gray-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
               disabled={loading}
             >
               <option value="karyawan">Karyawan</option>
@@ -151,7 +137,6 @@ export default function RegisterPage() {
 
           {/* Password */}
           <label className={labelClass}>
-            Password
             <input
               required
               minLength={8}
@@ -160,7 +145,7 @@ export default function RegisterPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
-              placeholder="Minimal 8 karakter"
+              placeholder="Password minimal 8 karakter"
               autoComplete="new-password"
               disabled={loading}
             />
@@ -168,7 +153,6 @@ export default function RegisterPage() {
 
           {/* Konfirmasi password */}
           <label className={labelClass}>
-            Konfirmasi password
             <input
               required
               minLength={8}
@@ -177,7 +161,7 @@ export default function RegisterPage() {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60"
-              placeholder="Ulangi password Anda"
+              placeholder="Konfirmasi password "
               autoComplete="new-password"
               disabled={loading}
             />
@@ -202,7 +186,7 @@ export default function RegisterPage() {
             {loading && (
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
             )}
-            {loading ? "Mendaftarkan..." : "Daftar sekarang"}
+            {loading ? "Mendaftarkan..." : "Daftar"}
           </button>
 
           {/* Link login */}

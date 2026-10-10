@@ -1,4 +1,3 @@
-
 "use client";
 
 import Image from "next/image";
@@ -6,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Row = Record<string, any>;
+
+type Kind = "buses" | "poolings" | "shifts" | "checkins";
 
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-slate-600 bg-[#20242c] px-3.5 py-2.5 text-sm text-gray-600 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
@@ -21,14 +22,21 @@ const primaryButtonClass =
 const secondaryButtonClass =
   "inline-flex items-center justify-center rounded-xl border border-slate-600 bg-[#20242c] px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-slate-500 hover:bg-[#343945] hover:text-white";
 
+const tabBaseClass =
+  "inline-flex h-11 w-11 items-center justify-center rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-blue-400";
+
+const tabActiveClass =
+  "border-blue-600 bg-blue-600 text-white hover:bg-blue-500";
+
+const tabInactiveClass =
+  "border-slate-600 bg-[#20242c] text-slate-300 hover:border-slate-500 hover:bg-[#343945] hover:text-white";
+
 export default function AdminPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [kind, setKind] = useState<
-    "buses" | "poolings" | "shifts" | "checkins"
-  >("checkins");
+  const [kind, setKind] = useState<Kind>("checkins");
 
   const [rows, setRows] = useState<Row[]>([]);
   const [date, setDate] = useState(new Date().toLocaleDateString("en-CA"));
@@ -264,10 +272,10 @@ export default function AdminPage() {
     kind === "checkins"
       ? "Data penumpang"
       : kind === "buses"
-        ? "Master bus"
+        ? "Data bus"
         : kind === "poolings"
-          ? "Master pooling"
-          : "Master shift";
+          ? "Data pooling"
+          : "Data shift";
 
   return (
     <main className="min-h-screen bg-black text-white">
@@ -294,9 +302,7 @@ export default function AdminPage() {
               <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
                 Dashboard Admin
               </h1>
-              <p className="mt-1 text-sm text-slate-400">
-                Kelola manifest dan data master.
-              </p>
+
             </div>
           </div>
 
@@ -317,14 +323,15 @@ export default function AdminPage() {
               <button
                 key={value}
                 type="button"
+                title={label}
+                aria-label={label}
+                aria-pressed={kind === value}
                 onClick={() => setKind(value)}
-                className={
-                  kind === value
-                    ? primaryButtonClass
-                    : secondaryButtonClass
-                }
+                className={`${tabBaseClass} ${
+                  kind === value ? tabActiveClass : tabInactiveClass
+                }`}
               >
-                {label}
+                <TabIcon kind={value} />
               </button>
             ))}
           </div>
@@ -697,13 +704,7 @@ export default function AdminPage() {
             </table>
           </div>
 
-          {kind !== "checkins" && (
-            <p className="text-xs leading-relaxed text-slate-500">
-              Untuk menjaga riwayat manifest, master data dinonaktifkan
-              alih-alih dihapus permanen. Edit nama atau jam dapat
-              ditambahkan sesuai aturan operasional.
-            </p>
-          )}
+
         </section>
 
         <footer className="pb-4 text-center text-xs text-slate-600">
@@ -711,6 +712,60 @@ export default function AdminPage() {
         </footer>
       </div>
     </main>
+  );
+}
+
+function TabIcon({ kind }: { kind: Kind }) {
+  const common = {
+    className: "h-5 w-5",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+
+  if (kind === "checkins") {
+    // Manifest penumpang: ikon pengguna
+    return (
+      <svg {...common}>
+        <path d="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2" />
+        <circle cx="10" cy="7" r="4" />
+        <path d="M20 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
+      </svg>
+    );
+  }
+
+  if (kind === "buses") {
+    // Data bus: ikon bus
+    return (
+      <svg {...common}>
+        <rect x="4" y="3" width="16" height="14" rx="2" />
+        <path d="M4 11h16M8 21v-4M16 21v-4" />
+        <circle cx="8" cy="14" r="0.5" />
+        <circle cx="16" cy="14" r="0.5" />
+      </svg>
+    );
+  }
+
+  if (kind === "poolings") {
+    // Data pooling: ikon lokasi
+    return (
+      <svg {...common}>
+        <path d="M12 21s7-6.1 7-11a7 7 0 10-14 0c0 4.9 7 11 7 11z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </svg>
+    );
+  }
+
+  // Data shift: ikon jam
+  return (
+    <svg {...common}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
   );
 }
 

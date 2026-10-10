@@ -47,7 +47,7 @@ export default function LoginPage() {
   }
 
   const inputClass =
-    "mt-2 w-full rounded-xl border border-slate-600/80 bg-[#20242c] px-4 py-3 text-sm text-gray-600 placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
+    "mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60";
 
   const labelClass = "block text-sm font-medium text-slate-300";
 
@@ -82,17 +82,14 @@ export default function LoginPage() {
             </p>
 
             <h1 className="mt-3 text-2xl font-bold tracking-tight text-white">
-              Masuk ke akun
+              Login
             </h1>
 
-            <p className="mt-2 max-w-xs text-sm leading-relaxed text-slate-400">
-              Masuk menggunakan nomor SID dan password Anda.
-            </p>
           </div>
 
           {/* Nomor SID */}
           <label className={labelClass}>
-            Nomor SID
+            
             <input
               autoComplete="username"
               required
@@ -101,14 +98,14 @@ export default function LoginPage() {
               value={sid}
               onChange={(e) => setSid(e.target.value.toUpperCase())}
               className={inputClass}
-              placeholder="Contoh: SID123"
+              placeholder="Nomor SID"
               disabled={loading}
             />
           </label>
 
           {/* Password */}
           <label className={labelClass}>
-            Password
+            
             <input
               autoComplete="current-password"
               required
@@ -116,7 +113,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClass}
-              placeholder="Masukkan password"
+              placeholder="Password"
               disabled={loading}
             />
           </label>

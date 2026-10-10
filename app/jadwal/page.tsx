@@ -37,7 +37,7 @@ function getToday() {
 }
 
 const inputClass =
-  "mt-1.5 w-full rounded-xl border border-[#414753] bg-[#20242c] px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
+  "mt-2 h-11 w-full rounded-xl border border-white/10 bg-[#3b404b] px-3.5 text-sm text-white shadow-sm shadow-black/20 outline-none transition-all duration-200 placeholder:text-gray-400 hover:border-white/25 hover:bg-[#434956] focus:border-blue-500 focus:bg-[#434956] focus:ring-4 focus:ring-blue-500/20 disabled:cursor-not-allowed disabled:opacity-50 [color-scheme:dark] [&>option]:bg-[#3b404b] [&>option]:text-white";
 
 const buttonPrimary =
   "inline-flex items-center justify-center rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40";
