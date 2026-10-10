@@ -1,10 +1,10 @@
-
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Footer from "@/components/Footer";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -34,13 +34,9 @@ export default function LoginPage() {
         throw new Error(result.message || "Login gagal.");
       }
 
-      router.replace(
-        result.user.role === "admin" ? "/admin" : "/jadwal"
-      );
+      router.replace(result.user.role === "admin" ? "/admin" : "/jadwal");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Terjadi kesalahan."
-      );
+      setError(err instanceof Error ? err.message : "Terjadi kesalahan.");
     } finally {
       setLoading(false);
     }
@@ -53,7 +49,6 @@ export default function LoginPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10 text-white">
-
       {/* Dekorasi latar belakang */}
       <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/10 blur-[100px]" />
       <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-indigo-500/10 blur-[120px]" />
@@ -62,7 +57,7 @@ export default function LoginPage() {
       <div className="relative z-10 w-full max-w-md">
         <form
           onSubmit={handleSubmit}
-          className="space-y-6 rounded-3xl border border-slate-700/70 bg-[#292d35] p-6 shadow-2xl shadow-black/30 sm:p-9"
+          className="space-y-6 rounded-3xl border border-slate-700/70 bg-[#292d35] p-6 shadow-2xl shadow-black/30 sm:p-9 mb-5"
         >
           {/* Logo dan judul */}
           <div className="flex flex-col items-center pb-2 text-center">
@@ -84,12 +79,10 @@ export default function LoginPage() {
             <h1 className="mt-3 text-2xl font-bold tracking-tight text-white">
               Login
             </h1>
-
           </div>
 
           {/* Nomor SID */}
           <label className={labelClass}>
-            
             <input
               autoComplete="username"
               required
@@ -105,7 +98,6 @@ export default function LoginPage() {
 
           {/* Password */}
           <label className={labelClass}>
-            
             <input
               autoComplete="current-password"
               required
@@ -151,10 +143,7 @@ export default function LoginPage() {
             </Link>
           </p>
         </form>
-
-        <p className="mt-5 text-center text-xs text-slate-600">
-          Sarana Go · Sistem Manajemen Transportasi
-        </p>
+        <Footer  />
       </div>
     </main>
   );

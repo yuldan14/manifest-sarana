@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
+import Footer from "@/components/Footer";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -205,6 +206,7 @@ export default function RegisterPage() {
           Sarana Go · Sistem Manajemen Transportasi
         </p>
       </div>
+      <Footer/>
     </main>
   );
 }

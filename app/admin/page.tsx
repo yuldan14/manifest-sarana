@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Footer from "@/components/Footer";
 
 type Row = Record<string, any>;
 
@@ -269,9 +270,8 @@ export default function AdminPage() {
           : "Data shift";
 
   return (
-    <main className="min-h-screen bg-black text-white">
-      {/* pb-32 memberi ruang agar konten tidak tertutup navigasi bawah */}
-      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 pb-32 sm:px-6 sm:py-8 sm:pb-32 lg:px-8">
+    <main className="flex min-h-screen flex-col bg-black text-white">
+      <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
 
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4">
@@ -292,7 +292,7 @@ export default function AdminPage() {
                 Sarana Go
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-                Dashboard Admin
+                Admin
               </h1>
             </div>
           </div>
@@ -676,10 +676,9 @@ export default function AdminPage() {
           </div>
         </section>
 
-        <footer className="pb-4 text-center text-xs text-slate-600">
-          Sarana Go · Sistem Manajemen Transportasi
-        </footer>
       </div>
+
+      <Footer />
 
       {/* Navigasi bawah (floating) */}
       <nav
