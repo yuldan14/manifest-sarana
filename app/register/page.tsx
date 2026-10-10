@@ -141,7 +141,7 @@ export default function RegisterPage() {
               onChange={(e) =>
                 setRole(e.target.value as "karyawan" | "driver")
               }
-              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
+              className="mt-2 w-full rounded-xl border border-slate-600/80 bg-black px-4 py-3 text-sm text-gray-600 placeholder:text-slate-500 outline-none transition duration-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 disabled:opacity-60 cursor-pointer"
               disabled={loading}
             >
               <option value="karyawan">Karyawan</option>
