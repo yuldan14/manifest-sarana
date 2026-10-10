@@ -279,7 +279,7 @@ export default function AdminPage() {
             <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl">
               <Image
                 src="/logo.png"
-                alt="Logo Manifest Sarana"
+                alt="Logo Sarana Go"
                 width={56}
                 height={56}
                 priority
@@ -289,7 +289,7 @@ export default function AdminPage() {
 
             <div className="min-w-0">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-400">
-                Manifest Sarana / Admin
+                Sarana Go
               </p>
               <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
                 Dashboard Admin
@@ -707,7 +707,7 @@ export default function AdminPage() {
         </section>
 
         <footer className="pb-4 text-center text-xs text-slate-600">
-          Manifest Sarana · Sistem Manajemen Transportasi
+          Sarana Go · Sistem Manajemen Transportasi
         </footer>
       </div>
     </main>
