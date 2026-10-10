@@ -61,15 +61,12 @@ export default function RegisterPage() {
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10 text-white">
-      {/* Dekorasi latar */}
-      <div className="pointer-events-none absolute -left-32 -top-32 h-80 w-80 rounded-full bg-blue-600/10 blur-[100px]" />
-      <div className="pointer-events-none absolute -bottom-32 -right-32 h-96 w-96 rounded-full bg-indigo-500/10 blur-[120px]" />
 
       {/* Kontainer utama */}
       <div className="relative z-10 w-full max-w-md">
         <form
           onSubmit={handleSubmit}
-          className="space-y-5 rounded-3xl border border-slate-700/70 bg-[#292d35] p-6 shadow-2xl shadow-black/30 sm:p-9"
+          className="mb-5 space-y-5 rounded-3xl border border-slate-700/70 bg-[#292d35] p-6 shadow-2xl shadow-black/30 sm:p-9"
         >
           {/* Logo dan identitas aplikasi */}
           <div className="flex flex-col items-center pb-2 text-center">
@@ -202,11 +199,10 @@ export default function RegisterPage() {
           </p>
         </form>
 
-        <p className="mt-5 text-center text-xs text-slate-600">
-          Sarana Go · Sistem Manajemen Transportasi
-        </p>
+
+        <Footer/>
       </div>
-      <Footer/>
     </main>
+    
   );
 }
