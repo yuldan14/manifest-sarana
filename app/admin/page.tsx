@@ -27,6 +27,9 @@ const emptyForm: FormState = {
   end_time: "18:00",
 };
 
+// Kata yang harus diketik untuk mengonfirmasi hapus semua data penumpang
+const DELETE_ALL_KEYWORD = "HAPUS";
+
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-slate-600 bg-[#20242c] px-3.5 py-2.5 text-sm text-gray-600 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
 
@@ -43,6 +46,12 @@ const secondaryButtonClass =
 
 const dangerButtonClass =
   "inline-flex items-center justify-center rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-red-500 focus:outline-none focus:ring-2 focus:ring-red-400 disabled:cursor-not-allowed disabled:opacity-50";
+
+const successButtonClass =
+  "inline-flex items-center justify-center rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-400 disabled:cursor-not-allowed disabled:opacity-50 ";
+
+const dangerOutlineButtonClass =
+  "inline-flex items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-sm font-semibold text-red-400 transition hover:bg-red-500/20 focus:outline-none focus:ring-2 focus:ring-red-400 disabled:cursor-not-allowed disabled:opacity-50";
 
 export default function AdminPage() {
   const router = useRouter();
@@ -74,6 +83,14 @@ export default function AdminPage() {
     label: string;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Hapus semua data penumpang
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deleteAllText, setDeleteAllText] = useState("");
+  const [deletingAll, setDeletingAll] = useState(false);
+
+  // Download Excel
+  const [exporting, setExporting] = useState(false);
 
   // Error di dalam modal & popup sukses
   const [modalError, setModalError] = useState("");
@@ -160,11 +177,12 @@ export default function AdminPage() {
 
       if (editing && !saving) closeEdit();
       if (deleteTarget && !deleting) closeDelete();
+      if (deleteAllOpen && !deletingAll) closeDeleteAll();
     }
 
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [editing, saving, deleteTarget, deleting]);
+  }, [editing, saving, deleteTarget, deleting, deleteAllOpen, deletingAll]);
 
   async function addMaster(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -191,9 +209,7 @@ export default function AdminPage() {
       setSuccess("Data berhasil ditambahkan");
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Gagal menambahkan data."
+        err instanceof Error ? err.message : "Gagal menambahkan data."
       );
     }
   }
@@ -296,6 +312,103 @@ export default function AdminPage() {
     }
   }
 
+  /* ---------- Hapus semua data penumpang ---------- */
+
+  function openDeleteAll() {
+    setModalError("");
+    setDeleteAllText("");
+    setDeleteAllOpen(true);
+  }
+
+  function closeDeleteAll() {
+    setDeleteAllOpen(false);
+    setDeleteAllText("");
+    setModalError("");
+  }
+
+  async function confirmDeleteAll() {
+    if (deletingAll) return;
+
+    if (deleteAllText.trim().toUpperCase() !== DELETE_ALL_KEYWORD) {
+      setModalError(`Ketik ${DELETE_ALL_KEYWORD} untuk melanjutkan.`);
+      return;
+    }
+
+    setModalError("");
+    setDeletingAll(true);
+
+    try {
+      const result = await adminRequest("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "deleteAllCheckins",
+          confirm: DELETE_ALL_KEYWORD,
+        }),
+      });
+
+      closeDeleteAll();
+      await loadRows();
+      setSuccess(result.message || "Semua data penumpang dihapus");
+    } catch (err) {
+      setModalError(
+        err instanceof Error
+          ? err.message
+          : "Gagal menghapus semua data penumpang."
+      );
+    } finally {
+      setDeletingAll(false);
+    }
+  }
+
+  /* ---------- Download Excel ---------- */
+
+  async function downloadExcel() {
+    if (exporting) return;
+
+    setError("");
+    setExporting(true);
+
+    try {
+      const response = await fetch("/api/admin?kind=export");
+
+      if (!response.ok) {
+        let message = "Gagal mengunduh Excel.";
+
+        try {
+          const result = await response.json();
+          message = result.message || message;
+        } catch {
+          // respons bukan JSON, pakai pesan bawaan
+        }
+
+        throw new Error(message);
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+
+      link.href = url;
+      link.download = `manifest-penumpang-${new Date().toLocaleDateString(
+        "en-CA"
+      )}.xlsx`;
+
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+
+      setSuccess("Excel berhasil diunduh");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Gagal mengunduh Excel."
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function signOut() {
     setError("");
 
@@ -345,6 +458,9 @@ export default function AdminPage() {
         : kind === "poolings"
           ? "Data pooling"
           : "Data shift";
+
+  const deleteAllReady =
+    deleteAllText.trim().toUpperCase() === DELETE_ALL_KEYWORD;
 
   return (
     <main className="flex min-h-screen flex-col bg-black text-white">
@@ -486,9 +602,37 @@ export default function AdminPage() {
               </p>
             </div>
 
-            <span className="rounded-full border border-slate-600 bg-[#20242c] px-3 py-1.5 text-sm font-medium text-slate-300">
-              {rows.length} data
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full border border-slate-600 bg-[#20242c] px-3 py-1.5 text-sm font-medium text-slate-300 ">
+                {rows.length} data
+              </span>
+
+              {kind === "checkins" && (
+                <>
+                  <button
+                    type="button"
+                    className={successButtonClass}
+                    onClick={downloadExcel}
+                    disabled={exporting}
+                    title="Unduh seluruh data penumpang (semua tanggal) dalam format Excel"
+                  >
+                    <DownloadIcon />
+                    {exporting ? "" : ""}
+                  </button>
+
+                  <button
+                    type="button"
+                    className={dangerOutlineButtonClass}
+                    onClick={openDeleteAll}
+                    disabled={exporting}
+                    title="Hapus seluruh data penumpang (semua tanggal)"
+                  >
+                    <TrashIcon />
+                    
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <div className="overflow-x-auto rounded-xl border border-slate-700/80">
@@ -802,6 +946,103 @@ export default function AdminPage() {
         </Modal>
       )}
 
+      {/* Modal konfirmasi hapus SEMUA data penumpang */}
+      {deleteAllOpen && (
+        <Modal onClose={deletingAll ? undefined : closeDeleteAll}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void confirmDeleteAll();
+            }}
+            className="grid gap-4"
+          >
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-red-500/15 text-red-400">
+              <svg
+                className="h-7 w-7"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 9v4M12 17h.01" />
+                <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+              </svg>
+            </div>
+
+            <div className="text-center">
+              <h3 className="text-lg font-bold text-white">
+                Hapus semua data penumpang?
+              </h3>
+              <p className="mt-2 text-sm text-slate-400">
+                Seluruh data check-in penumpang di{" "}
+                <span className="font-semibold text-slate-200">
+                  semua tanggal
+                </span>
+                , bukan hanya yang tampil di tabel, akan dihapus permanen
+                dan tidak dapat dikembalikan. Unduh Excel terlebih dahulu
+                bila Anda masih memerlukan arsipnya.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              onClick={downloadExcel}
+              disabled={exporting || deletingAll}
+            >
+              <DownloadIcon />
+              {exporting ? "Menyiapkan..." : "Download Excel dulu"}
+            </button>
+
+            <label className={labelClass}>
+              Ketik{" "}
+              <span className="font-bold text-red-400">
+                {DELETE_ALL_KEYWORD}
+              </span>{" "}
+              untuk mengonfirmasi
+              <input
+                value={deleteAllText}
+                onChange={(e) => setDeleteAllText(e.target.value)}
+                placeholder={DELETE_ALL_KEYWORD}
+                autoComplete="off"
+                autoFocus
+                className={inputClass}
+              />
+            </label>
+
+            {modalError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+              >
+                {modalError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={closeDeleteAll}
+                disabled={deletingAll}
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className={dangerButtonClass}
+                disabled={deletingAll || !deleteAllReady}
+              >
+                {deletingAll ? "Menghapus..." : "Ya, hapus semua"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {/* Popup sukses animasi ceklis */}
       {success && <SuccessPopup message={success} />}
     </main>
@@ -1041,6 +1282,40 @@ function DeleteButton({ onClick }: { onClick: () => void }) {
     >
       Hapus
     </button>
+  );
+}
+
+function DownloadIcon() {
+  return (
+    <svg
+      className=" h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
+    </svg>
+  );
+}
+
+function TrashIcon() {
+  return (
+    <svg
+      className=" h-4 w-4"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18M8 6V4h8v2m-9 0l1 14h8l1-14M10 11v6M14 11v6" />
+    </svg>
   );
 }
 
