@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Script from "next/script";
 import ThemeToggle from "@/components/ThemeToggle";
 import "./globals.css";
+import CheckVersion from "@/components/CheckVersion";
 
 export const metadata: Metadata = {
   title: "Manifest Sarana",
@@ -12,6 +13,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="id" data-theme="dark" suppressHydrationWarning>
       <body>
+        <CheckVersion/>
         <ThemeToggle />
         {children}
         <Script id="theme-preference" strategy="beforeInteractive">
