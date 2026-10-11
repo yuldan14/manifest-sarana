@@ -1,8 +1,13 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  createClient,
+  type RealtimeChannel,
+  type SupabaseClient,
+} from "@supabase/supabase-js";
 import Footer from "@/components/Footer";
 
 type Master = {
@@ -28,6 +33,41 @@ type Passenger = {
 };
 
 type Tab = "jadwal" | "penumpang";
+
+type RealtimeStatus = "connecting" | "live" | "offline";
+
+// Nama tabel check-in di Supabase (sesuaikan bila berbeda)
+const CHECKINS_TABLE = "checkins";
+
+// Jeda singkat untuk menggabungkan banyak event beruntun menjadi 1 refresh
+const REFETCH_DEBOUNCE_MS = 150;
+
+// Channel & event broadcast: sinyal "ada perubahan check-in" antar pengguna.
+// Tidak bergantung pada RLS / publication database, jadi pasti sampai.
+const LIVE_CHANNEL = "manifest-live";
+const BROADCAST_EVENT = "checkin-changed";
+
+// Polling cadangan: jaring pengaman bila ada perubahan yang tidak ter-broadcast
+const FALLBACK_POLL_LIVE_MS = 5000;
+const FALLBACK_POLL_OFFLINE_MS = 3000;
+
+// Client Supabase khusus untuk Realtime (satu instance untuk seluruh halaman)
+let supabaseClient: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !key) return null;
+
+  if (!supabaseClient) {
+    supabaseClient = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  return supabaseClient;
+}
 
 function getToday() {
   const now = new Date();
@@ -65,9 +105,15 @@ export default function JadwalPage() {
   const [passengers, setPassengers] = useState<Passenger[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [checked, setChecked] = useState(false);
+  const [success, setSuccess] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [loadingManifest, setLoadingManifest] = useState(false);
+
+  // Real-time: status koneksi & penjaga request ganda
+  const [realtime, setRealtime] = useState<RealtimeStatus>("connecting");
+  const pollInFlight = useRef(false);
+
+  const scheduleIncomplete = !bus || !shift || !pooling || !date;
 
   const selectedBus = useMemo(
     () => buses.find((item) => item.id === bus),
@@ -116,10 +162,27 @@ export default function JadwalPage() {
         throw new Error(result.message || "Gagal memuat manifest.");
       }
 
-      setPassengers(result.passengers ?? []);
+      const next: Passenger[] = result.passengers ?? [];
+
+      // Hanya update state bila data benar-benar berubah
+      setPassengers((prev) =>
+        JSON.stringify(prev) === JSON.stringify(next) ? prev : next
+      );
     },
     [bus, pooling, shift, date, router]
   );
+
+  // Selalu menunjuk ke versi terbaru requestManifest (jadwal terkini) tanpa
+  // perlu membuat ulang koneksi realtime setiap pilihan jadwal berubah
+  const requestManifestRef = useRef(requestManifest);
+  requestManifestRef.current = requestManifest;
+
+  // Tab & kelengkapan jadwal terkini, dibaca oleh listener realtime
+  const viewRef = useRef({ tab, incomplete: scheduleIncomplete });
+  viewRef.current = { tab, incomplete: scheduleIncomplete };
+
+  // Channel broadcast, dipakai juga untuk mengirim sinyal setelah check-in
+  const channelRef = useRef<RealtimeChannel | null>(null);
 
   const loadInitialData = useCallback(async () => {
     try {
@@ -159,6 +222,156 @@ export default function JadwalPage() {
     void loadInitialData();
   }, [loadInitialData]);
 
+  // Popup sukses hilang otomatis
+  useEffect(() => {
+    if (!success) return;
+
+    const timer = setTimeout(() => setSuccess(""), 1800);
+    return () => clearTimeout(timer);
+  }, [success]);
+
+  // REAL-TIME — dua jalur sekaligus:
+  //  #1 Perubahan langsung di tabel check-in (sama seperti halaman admin)
+  //  #2 Broadcast antar pengguna (sinyal setelah seseorang check-in)
+  // Keduanya hanya menjadi sinyal; datanya diambil ulang lewat /api/jadwal.
+  useEffect(() => {
+    if (loading) return;
+
+    const supabase = getSupabase();
+
+    if (!supabase) {
+      // Env Supabase belum diset: andalkan polling cadangan
+      setRealtime("offline");
+      return;
+    }
+
+    setRealtime("connecting");
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let dbChannel: RealtimeChannel | null = null;
+    let bcChannel: RealtimeChannel | null = null;
+
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        // Ambil data selama jadwal lengkap, di tab mana pun
+        if (viewRef.current.incomplete) return;
+
+        requestManifestRef.current().catch(() => {
+          // Refresh latar belakang: abaikan error, data lama tetap tampil
+        });
+      }, REFETCH_DEBOUNCE_MS);
+    };
+
+    (async () => {
+      // Bersihkan channel sisa (mis. dari render ganda Strict Mode) sebelum
+      // membuat yang baru, supaya listener tidak gagal terpasang
+      const stale = supabase
+        .getChannels()
+        .filter(
+          (c) =>
+            c.topic === `realtime:${LIVE_CHANNEL}` ||
+            c.topic === `realtime:${LIVE_CHANNEL}-db`
+        );
+
+      await Promise.all(stale.map((c) => supabase.removeChannel(c)));
+
+      if (cancelled) return;
+
+      // #1 Perubahan database
+      dbChannel = supabase
+        .channel(`${LIVE_CHANNEL}-db`)
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: CHECKINS_TABLE },
+          refresh
+        )
+        .subscribe();
+
+      // #2 Broadcast
+      bcChannel = supabase
+        .channel(LIVE_CHANNEL)
+        .on("broadcast", { event: BROADCAST_EVENT }, refresh)
+        .subscribe((status) => {
+          if (cancelled) return;
+
+          if (status === "SUBSCRIBED") {
+            setRealtime("live");
+            // Kejar data yang mungkin terlewat saat koneksi baru tersambung
+            refresh();
+          } else if (
+            status === "CHANNEL_ERROR" ||
+            status === "TIMED_OUT" ||
+            status === "CLOSED"
+          ) {
+            setRealtime("offline");
+          }
+        });
+
+      channelRef.current = bcChannel;
+    })();
+
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      channelRef.current = null;
+      if (dbChannel) void supabase.removeChannel(dbChannel);
+      if (bcChannel) void supabase.removeChannel(bcChannel);
+    };
+  }, [loading]);
+
+  // Ambil data terbaru begitu tab Penumpang dibuka / jadwal berubah
+  useEffect(() => {
+    if (loading || tab !== "penumpang" || scheduleIncomplete) return;
+
+    requestManifestRef.current().catch(() => {
+      // abaikan error latar belakang
+    });
+  }, [loading, tab, scheduleIncomplete]);
+
+  // Polling cadangan: jaring pengaman bila realtime terputus / ada perubahan
+  // yang tidak sempat ter-broadcast (mis. data diubah langsung di database)
+  useEffect(() => {
+    if (loading || tab !== "penumpang" || scheduleIncomplete) return;
+
+    const tick = () => {
+      // Lewati bila tab browser tidak terlihat atau request sebelumnya belum selesai
+      if (document.hidden || pollInFlight.current) return;
+
+      pollInFlight.current = true;
+      requestManifestRef
+        .current()
+        .catch(() => {
+          // abaikan error saat polling latar belakang
+        })
+        .finally(() => {
+          pollInFlight.current = false;
+        });
+    };
+
+    const interval = setInterval(
+      tick,
+      realtime === "live" ? FALLBACK_POLL_LIVE_MS : FALLBACK_POLL_OFFLINE_MS
+    );
+
+    // Saat user kembali ke tab / jendela, langsung ambil data terbaru
+    const onVisibility = () => {
+      if (!document.hidden) tick();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", tick);
+    window.addEventListener("online", tick);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("online", tick);
+    };
+  }, [loading, tab, scheduleIncomplete, realtime]);
+
   async function loadManifest() {
     try {
       setError("");
@@ -184,7 +397,7 @@ export default function JadwalPage() {
     }
 
     setError("");
-    setChecked(false);
+    setSuccess("");
     setSubmitting(true);
 
     try {
@@ -205,7 +418,15 @@ export default function JadwalPage() {
         throw new Error(result.message || "Check-in gagal.");
       }
 
-      setChecked(true);
+      setSuccess("Check-in berhasil!");
+
+      // Beri tahu semua halaman yang sedang terbuka agar daftar langsung diperbarui
+      void channelRef.current?.send({
+        type: "broadcast",
+        event: BROADCAST_EVENT,
+        payload: { at: Date.now() },
+      });
+
       await requestManifest();
     } catch (err) {
       setError(
@@ -245,6 +466,10 @@ export default function JadwalPage() {
     );
   }
 
+  // Header hanya menampilkan kata pertama dari nama lengkap
+  const firstName =
+    profile?.full_name?.trim().split(/\s+/)[0] || "Pengguna";
+
   const tabs = [
     {
       value: "jadwal",
@@ -258,11 +483,11 @@ export default function JadwalPage() {
     },
   ] as const;
 
-  const scheduleIncomplete = !bus || !shift || !pooling || !date;
-
   return (
     <main className="flex min-h-screen flex-col bg-black text-gray-100">
-      <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-5 px-4 py-6 md:px-8 md:py-8">
+      <style>{animationCss}</style>
+
+      <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-5 px-4 py-6 pb-32 md:px-8 md:py-8 md:pb-36">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#343943] bg-[#292d35] p-4 shadow-lg shadow-black/10 md:p-5">
           <div className="flex min-w-0 items-center gap-3">
@@ -282,7 +507,7 @@ export default function JadwalPage() {
                 Sarana Go
               </p>
               <h1 className="mt-1 truncate text-xl font-bold md:text-2xl">
-                Halo, {profile?.full_name ?? "Pengguna"}
+                Halo, {firstName}
               </h1>
             </div>
           </div>
@@ -333,7 +558,6 @@ export default function JadwalPage() {
                   value={date}
                   onChange={(event) => {
                     setDate(event.target.value);
-                    setChecked(false);
                     setPassengers([]);
                   }}
                 />
@@ -346,7 +570,6 @@ export default function JadwalPage() {
                   value={bus}
                   onChange={(event) => {
                     setBus(event.target.value);
-                    setChecked(false);
                     setPassengers([]);
                   }}
                 >
@@ -366,7 +589,6 @@ export default function JadwalPage() {
                   value={shift}
                   onChange={(event) => {
                     setShift(event.target.value);
-                    setChecked(false);
                     setPassengers([]);
                   }}
                 >
@@ -387,7 +609,6 @@ export default function JadwalPage() {
                   value={pooling}
                   onChange={(event) => {
                     setPooling(event.target.value);
-                    setChecked(false);
                     setPassengers([]);
                   }}
                 >
@@ -521,21 +742,6 @@ export default function JadwalPage() {
                   />
                 </svg>
                 <p>{error}</p>
-              </div>
-            )}
-
-            {checked && (
-              <div className="animate-[pop_.35s_ease-out] rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center">
-                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-3xl font-bold text-emerald-400">
-                  ✓
-                </div>
-                <p className="mt-3 font-bold text-emerald-300">
-                  Check-in berhasil!
-                </p>
-                <p className="mt-1 text-sm text-gray-400">
-                  Anda sudah masuk ke manifest pilihan. Buka tab Penumpang untuk
-                  melihat daftarnya.
-                </p>
               </div>
             )}
           </section>
@@ -713,7 +919,63 @@ export default function JadwalPage() {
           })}
         </div>
       </nav>
+
+      {/* Popup sukses animasi ceklis */}
+      {success && <SuccessPopup message={success} />}
     </main>
+  );
+}
+
+/* ---------- Animasi & popup ---------- */
+
+const animationCss = `
+@keyframes sg-fade-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes sg-pop-in {
+  0% { opacity: 0; transform: scale(.85) translateY(8px) }
+  100% { opacity: 1; transform: scale(1) translateY(0) }
+}
+@keyframes sg-draw { to { stroke-dashoffset: 0 } }
+.sg-fade-in { animation: sg-fade-in .18s ease-out both }
+.sg-pop-in { animation: sg-pop-in .25s cubic-bezier(.2,.9,.3,1.2) both }
+.sg-circle {
+  stroke-dasharray: 164; stroke-dashoffset: 164;
+  animation: sg-draw .55s ease-out .1s forwards;
+}
+.sg-check {
+  stroke-dasharray: 40; stroke-dashoffset: 40;
+  animation: sg-draw .35s ease-out .55s forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-fade-in, .sg-pop-in { animation: none }
+  .sg-circle, .sg-check { animation: none; stroke-dashoffset: 0 }
+}
+`;
+
+function SuccessPopup({ message }: { message: string }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="sg-fade-in pointer-events-none fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
+    >
+      <div className="sg-pop-in flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border border-emerald-500/20 bg-[#292d35] px-6 py-8 text-center shadow-2xl shadow-black/50">
+        <svg
+          className="h-20 w-20"
+          viewBox="0 0 64 64"
+          fill="none"
+          stroke="#34d399"
+          strokeWidth="4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <circle className="sg-circle" cx="32" cy="32" r="26" />
+          <path className="sg-check" d="M20 33l8 8 16-17" />
+        </svg>
+
+        <p className="text-base font-bold text-white">{message}</p>
+      </div>
+    </div>
   );
 }
 

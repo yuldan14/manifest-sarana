@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import Footer from "@/components/Footer";
 
 type Row = Record<string, any>;
@@ -33,6 +34,36 @@ const DELETE_ALL_KEYWORD = "HAPUS";
 // Durasi minimum animasi loading saat pindah tab (ms),
 // supaya animasi tetap terlihat walau data datang sangat cepat
 const MIN_LOADING_MS = 450;
+
+// Nama tabel check-in di Supabase (sesuaikan bila berbeda)
+const CHECKINS_TABLE = "checkins";
+
+// Jeda singkat untuk menggabungkan banyak event beruntun menjadi 1 refresh
+const REFETCH_DEBOUNCE_MS = 150;
+
+// Polling cadangan: lambat saat realtime aktif, cepat saat realtime putus
+const FALLBACK_POLL_LIVE_MS = 30000;
+const FALLBACK_POLL_OFFLINE_MS = 5000;
+
+type RealtimeStatus = "connecting" | "live" | "offline";
+
+// Client Supabase khusus untuk Realtime (satu instance untuk seluruh halaman)
+let supabaseClient: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+  if (!url || !key) return null;
+
+  if (!supabaseClient) {
+    supabaseClient = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
+  return supabaseClient;
+}
 
 const inputClass =
   "mt-1.5 w-full rounded-xl border border-slate-600 bg-[#20242c] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
@@ -83,6 +114,11 @@ export default function AdminPage() {
   // Penanda request terbaru, agar respons lama tidak menimpa data tab baru
   const requestId = useRef(0);
 
+  // Real-time: status koneksi & penjaga request ganda
+  const pollInFlight = useRef(false);
+  const [liveOffline, setLiveOffline] = useState(false);
+  const [realtime, setRealtime] = useState<RealtimeStatus>("connecting");
+
   // Edit
   const [editing, setEditing] = useState<Row | null>(null);
   const [editForm, setEditForm] = useState<FormState>(emptyForm);
@@ -111,7 +147,8 @@ export default function AdminPage() {
     kind === "buses" ? "bus" : kind === "poolings" ? "pooling" : "shift";
 
   async function adminRequest(url: string, init?: RequestInit) {
-    const response = await fetch(url, init);
+    // no-store: pastikan selalu mengambil data terbaru, bukan dari cache
+    const response = await fetch(url, { cache: "no-store", ...init });
     const result = await response.json();
 
     if (!response.ok) {
@@ -133,13 +170,19 @@ export default function AdminPage() {
    * Memuat isi tabel.
    * - silent = false (default): tampilkan animasi loading
    * - silent = true: refresh diam-diam (setelah tambah/ubah/hapus data)
+   * - background = true: refresh otomatis (polling). Error diabaikan,
+   *   data lama tetap tampil, dan tidak ada loading/error yang mengganggu.
    */
-  async function loadRows(options?: { silent?: boolean }) {
-    const silent = options?.silent ?? false;
+  async function loadRows(options?: {
+    silent?: boolean;
+    background?: boolean;
+  }) {
+    const background = options?.background ?? false;
+    const silent = (options?.silent ?? false) || background;
     const id = ++requestId.current;
     const startedAt = Date.now();
 
-    setError("");
+    if (!background) setError("");
     if (!silent) setTableLoading(true);
 
     try {
@@ -166,9 +209,21 @@ export default function AdminPage() {
       // Ada request yang lebih baru, abaikan hasil ini
       if (id !== requestId.current) return;
 
-      setRows(result.rows);
+      // Hanya update state bila data benar-benar berubah
+      setRows((prev) =>
+        JSON.stringify(prev) === JSON.stringify(result.rows)
+          ? prev
+          : result.rows
+      );
+      setLiveOffline(false);
     } catch (err) {
       if (id !== requestId.current) return;
+
+      if (background) {
+        // Polling gagal: pertahankan data lama, cukup tandai offline
+        setLiveOffline(true);
+        return;
+      }
 
       setError(
         err instanceof Error ? err.message : "Gagal memuat data."
@@ -188,8 +243,14 @@ export default function AdminPage() {
     setError("");
     setForm(emptyForm);
     setTableLoading(true);
+    setLiveOffline(false);
     setKind(next);
   }
+
+  // Selalu menunjuk ke versi terbaru loadRows (filter terkini) tanpa
+  // perlu membuat ulang koneksi realtime setiap filter berubah
+  const loadRowsRef = useRef(loadRows);
+  loadRowsRef.current = loadRows;
 
   useEffect(() => {
     (async () => {
@@ -210,6 +271,94 @@ export default function AdminPage() {
   useEffect(() => {
     if (!loading) void loadRows();
   }, [kind, date, busFilter, poolFilter, shiftFilter, loading]);
+
+  // REAL-TIME (tanpa jeda): dengarkan perubahan tabel check-in di Supabase.
+  // Event hanya dipakai sebagai sinyal; datanya tetap diambil lewat
+  // /api/admin agar format & filter tabel selalu konsisten.
+  useEffect(() => {
+    if (loading || kind !== "checkins") return;
+
+    const supabase = getSupabase();
+
+    if (!supabase) {
+      // Env Supabase belum diset: andalkan polling cadangan
+      setRealtime("offline");
+      return;
+    }
+
+    setRealtime("connecting");
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        void loadRowsRef.current({ background: true });
+      }, REFETCH_DEBOUNCE_MS);
+    };
+
+    const channel = supabase
+      .channel("admin-checkins-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: CHECKINS_TABLE },
+        refresh
+      )
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setRealtime("live");
+          // Kejar data yang mungkin terlewat saat koneksi baru tersambung
+          refresh();
+        } else if (
+          status === "CHANNEL_ERROR" ||
+          status === "TIMED_OUT" ||
+          status === "CLOSED"
+        ) {
+          setRealtime("offline");
+        }
+      });
+
+    return () => {
+      if (timer) clearTimeout(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [kind, loading]);
+
+  // Polling cadangan: jaring pengaman bila realtime terputus / belum aktif
+  useEffect(() => {
+    if (loading || kind !== "checkins") return;
+
+    const tick = () => {
+      // Lewati bila tab browser tidak terlihat atau request sebelumnya belum selesai
+      if (document.hidden || pollInFlight.current) return;
+
+      pollInFlight.current = true;
+      loadRows({ background: true }).finally(() => {
+        pollInFlight.current = false;
+      });
+    };
+
+    const interval = setInterval(
+      tick,
+      realtime === "live" ? FALLBACK_POLL_LIVE_MS : FALLBACK_POLL_OFFLINE_MS
+    );
+
+    // Saat user kembali ke tab / jendela, langsung ambil data terbaru
+    const onVisibility = () => {
+      if (!document.hidden) tick();
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", tick);
+    window.addEventListener("online", tick);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", tick);
+      window.removeEventListener("online", tick);
+    };
+  }, [kind, date, busFilter, poolFilter, shiftFilter, loading, realtime]);
 
   // Popup sukses hilang otomatis
   useEffect(() => {
@@ -419,7 +568,9 @@ export default function AdminPage() {
     setExporting(true);
 
     try {
-      const response = await fetch("/api/admin?kind=export");
+      const response = await fetch("/api/admin?kind=export", {
+        cache: "no-store",
+      });
 
       if (!response.ok) {
         let message = "Gagal mengunduh Excel.";
