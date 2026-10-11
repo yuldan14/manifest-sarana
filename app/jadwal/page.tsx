@@ -553,9 +553,9 @@ export default function JadwalPage() {
             </div>
           </div>
 
-          <button className={buttonSecondary} onClick={signOut}>
+          <button className="inline-flex items-center justify-center rounded-xl border border-red-500 bg-red-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-red-500 hover:bg-red-800 hover:text-gray-300 disabled:cursor-not-allowed disabled:opacity-50" onClick={signOut}>
             <svg
-              className="mr-2 h-4 w-4"
+              className=" h-4 w-4"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -568,7 +568,7 @@ export default function JadwalPage() {
                 d="M10 17l5-5-5-5m5 5H3m9-9h6a2 2 0 012 2v14a2 2 0 01-2 2h-6"
               />
             </svg>
-            Keluar
+            
           </button>
         </header>
 

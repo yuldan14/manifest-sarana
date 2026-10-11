@@ -213,7 +213,7 @@ export default function AdminPage() {
       setRows((prev) =>
         JSON.stringify(prev) === JSON.stringify(result.rows)
           ? prev
-          : result.rows
+          : result.rows,
       );
       setLiveOffline(false);
     } catch (err) {
@@ -225,9 +225,7 @@ export default function AdminPage() {
         return;
       }
 
-      setError(
-        err instanceof Error ? err.message : "Gagal memuat data."
-      );
+      setError(err instanceof Error ? err.message : "Gagal memuat data.");
       setRows([]);
     } finally {
       if (id === requestId.current) setTableLoading(false);
@@ -258,9 +256,7 @@ export default function AdminPage() {
         await loadMasters();
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : "Gagal memuat data master."
+          err instanceof Error ? err.message : "Gagal memuat data master.",
         );
       } finally {
         setLoading(false);
@@ -302,7 +298,7 @@ export default function AdminPage() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: CHECKINS_TABLE },
-        refresh
+        refresh,
       )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") {
@@ -340,7 +336,7 @@ export default function AdminPage() {
 
     const interval = setInterval(
       tick,
-      realtime === "live" ? FALLBACK_POLL_LIVE_MS : FALLBACK_POLL_OFFLINE_MS
+      realtime === "live" ? FALLBACK_POLL_LIVE_MS : FALLBACK_POLL_OFFLINE_MS,
     );
 
     // Saat user kembali ke tab / jendela, langsung ambil data terbaru
@@ -406,9 +402,7 @@ export default function AdminPage() {
       await loadRows({ silent: true });
       setSuccess("Data berhasil ditambahkan");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal menambahkan data."
-      );
+      setError(err instanceof Error ? err.message : "Gagal menambahkan data.");
     }
   }
 
@@ -460,7 +454,7 @@ export default function AdminPage() {
       setSuccess("Data berhasil diperbarui");
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Gagal memperbarui data."
+        err instanceof Error ? err.message : "Gagal memperbarui data.",
       );
     } finally {
       setSaving(false);
@@ -503,7 +497,7 @@ export default function AdminPage() {
       setSuccess("Data berhasil dihapus");
     } catch (err) {
       setModalError(
-        err instanceof Error ? err.message : "Gagal menghapus data."
+        err instanceof Error ? err.message : "Gagal menghapus data.",
       );
     } finally {
       setDeleting(false);
@@ -552,7 +546,7 @@ export default function AdminPage() {
       setModalError(
         err instanceof Error
           ? err.message
-          : "Gagal menghapus semua data penumpang."
+          : "Gagal menghapus semua data penumpang.",
       );
     } finally {
       setDeletingAll(false);
@@ -591,7 +585,7 @@ export default function AdminPage() {
 
       link.href = url;
       link.download = `manifest-penumpang-${new Date().toLocaleDateString(
-        "en-CA"
+        "en-CA",
       )}.xlsx`;
 
       document.body.appendChild(link);
@@ -601,9 +595,7 @@ export default function AdminPage() {
 
       setSuccess("Excel berhasil diunduh");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Gagal mengunduh Excel."
-      );
+      setError(err instanceof Error ? err.message : "Gagal mengunduh Excel.");
     } finally {
       setExporting(false);
     }
@@ -635,9 +627,7 @@ export default function AdminPage() {
       <main className="flex min-h-screen items-center justify-center bg-[#101216] px-4 text-white">
         <div className="flex flex-col items-center gap-4">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-slate-700 border-t-blue-500" />
-          <p className="text-sm text-slate-400">
-            Memuat dashboard admin...
-          </p>
+          <p className="text-sm text-slate-400">Memuat dashboard admin...</p>
         </div>
       </main>
     );
@@ -669,7 +659,6 @@ export default function AdminPage() {
       <style>{animationCss}</style>
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 pb-32 pt-20 sm:px-6 sm:pt-20 sm:pb-36 lg:px-8">
-
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-4">
@@ -696,11 +685,23 @@ export default function AdminPage() {
 
           <button
             type="button"
-            className={secondaryButtonClass}
+            className="inline-flex items-center justify-center rounded-xl border border-red-500 bg-red-700 px-4 py-2.5 text-sm font-semibold text-slate-300 transition hover:border-red-500 hover:bg-red-800 hover:text-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
             onClick={signOut}
           >
-            <span className="mr-2">↪</span>
-            Keluar
+            <svg
+              className=" h-4 w-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M10 17l5-5-5-5m5 5H3m9-9h6a2 2 0 012 2v14a2 2 0 01-2 2h-6"
+              />
+            </svg>
           </button>
         </header>
 
@@ -799,9 +800,6 @@ export default function AdminPage() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">{sectionTitle}</h2>
-              <p className="mt-1 text-sm text-slate-400">
-                Data yang tersedia berdasarkan pilihan Anda.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -919,16 +917,14 @@ export default function AdminPage() {
                             {r.shifts?.name}
                           </td>
                           <td className="whitespace-nowrap px-4 py-3.5 text-slate-400">
-                            {new Date(r.checked_in_at).toLocaleString(
-                              "id-ID"
-                            )}
+                            {new Date(r.checked_in_at).toLocaleString("id-ID")}
                           </td>
                           <td className="px-4 py-3.5">
                             <DeleteButton
                               onClick={() =>
                                 openDelete(
                                   r.id,
-                                  r.profiles?.full_name ?? "check-in ini"
+                                  r.profiles?.full_name ?? "check-in ini",
                                 )
                               }
                             />
@@ -939,9 +935,7 @@ export default function AdminPage() {
                           <td className="px-4 py-3.5 font-semibold text-blue-300">
                             {r.code}
                           </td>
-                          <td className="px-4 py-3.5 text-white">
-                            {r.name}
-                          </td>
+                          <td className="px-4 py-3.5 text-white">{r.name}</td>
                           <td className="px-4 py-3.5 text-slate-300">
                             {r.capacity}
                           </td>
@@ -1065,11 +1059,7 @@ export default function AdminPage() {
             </div>
 
             <div className="grid gap-4">
-              <MasterFields
-                kind={kind}
-                form={editForm}
-                setForm={setEditForm}
-              />
+              <MasterFields kind={kind} form={editForm} setForm={setEditForm} />
             </div>
 
             {modalError && (
@@ -1122,9 +1112,7 @@ export default function AdminPage() {
             </div>
 
             <div className="text-center">
-              <h3 className="text-lg font-bold text-white">
-                Hapus data ini?
-              </h3>
+              <h3 className="text-lg font-bold text-white">Hapus data ini?</h3>
               <p className="mt-2 text-sm text-slate-400">
                 Anda akan menghapus{" "}
                 <span className="font-semibold text-slate-200">
@@ -1200,9 +1188,9 @@ export default function AdminPage() {
                 <span className="font-semibold text-slate-200">
                   semua tanggal
                 </span>
-                , bukan hanya yang tampil di tabel, akan dihapus permanen
-                dan tidak dapat dikembalikan. Unduh Excel terlebih dahulu
-                bila Anda masih memerlukan arsipnya.
+                , bukan hanya yang tampil di tabel, akan dihapus permanen dan
+                tidak dapat dikembalikan. Unduh Excel terlebih dahulu bila Anda
+                masih memerlukan arsipnya.
               </p>
             </div>
 
@@ -1422,9 +1410,7 @@ function MasterFields({
             type="number"
             min="1"
             value={form.capacity}
-            onChange={(e) =>
-              setForm({ ...form, capacity: e.target.value })
-            }
+            onChange={(e) => setForm({ ...form, capacity: e.target.value })}
             required
             className={inputClass}
           />
@@ -1436,9 +1422,7 @@ function MasterFields({
           Lokasi (opsional)
           <input
             value={form.location}
-            onChange={(e) =>
-              setForm({ ...form, location: e.target.value })
-            }
+            onChange={(e) => setForm({ ...form, location: e.target.value })}
             className={inputClass}
           />
         </label>
@@ -1451,9 +1435,7 @@ function MasterFields({
             <input
               type="time"
               value={form.start_time}
-              onChange={(e) =>
-                setForm({ ...form, start_time: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, start_time: e.target.value })}
               required
               className={inputClass}
             />
@@ -1464,9 +1446,7 @@ function MasterFields({
             <input
               type="time"
               value={form.end_time}
-              onChange={(e) =>
-                setForm({ ...form, end_time: e.target.value })
-              }
+              onChange={(e) => setForm({ ...form, end_time: e.target.value })}
               required
               className={inputClass}
             />
