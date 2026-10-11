@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Footer from "@/components/Footer";
 
@@ -30,8 +30,12 @@ const emptyForm: FormState = {
 // Kata yang harus diketik untuk mengonfirmasi hapus semua data penumpang
 const DELETE_ALL_KEYWORD = "HAPUS";
 
+// Durasi minimum animasi loading saat pindah tab (ms),
+// supaya animasi tetap terlihat walau data datang sangat cepat
+const MIN_LOADING_MS = 450;
+
 const inputClass =
-  "mt-1.5 w-full rounded-xl border border-slate-600 bg-[#20242c] px-3.5 py-2.5 text-sm text-gray-600 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
+  "mt-1.5 w-full rounded-xl border border-slate-600 bg-[#20242c] px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20";
 
 const labelClass = "block text-sm font-medium text-slate-300";
 
@@ -56,7 +60,11 @@ const dangerOutlineButtonClass =
 export default function AdminPage() {
   const router = useRouter();
 
+  // Loading awal halaman (memuat data master)
   const [loading, setLoading] = useState(true);
+  // Loading konten tabel setiap pindah tab / ganti filter
+  const [tableLoading, setTableLoading] = useState(false);
+
   const [error, setError] = useState("");
   const [kind, setKind] = useState<Kind>("checkins");
 
@@ -71,6 +79,9 @@ export default function AdminPage() {
   const [shifts, setShifts] = useState<Row[]>([]);
 
   const [form, setForm] = useState<FormState>(emptyForm);
+
+  // Penanda request terbaru, agar respons lama tidak menimpa data tab baru
+  const requestId = useRef(0);
 
   // Edit
   const [editing, setEditing] = useState<Row | null>(null);
@@ -118,8 +129,18 @@ export default function AdminPage() {
     setShifts(result.shifts);
   }
 
-  async function loadRows() {
+  /**
+   * Memuat isi tabel.
+   * - silent = false (default): tampilkan animasi loading
+   * - silent = true: refresh diam-diam (setelah tambah/ubah/hapus data)
+   */
+  async function loadRows(options?: { silent?: boolean }) {
+    const silent = options?.silent ?? false;
+    const id = ++requestId.current;
+    const startedAt = Date.now();
+
     setError("");
+    if (!silent) setTableLoading(true);
 
     try {
       const params = new URLSearchParams({ kind });
@@ -133,13 +154,41 @@ export default function AdminPage() {
       }
 
       const result = await adminRequest(`/api/admin?${params}`);
+
+      // Pastikan animasi loading tampil minimal beberapa saat
+      if (!silent) {
+        const remaining = MIN_LOADING_MS - (Date.now() - startedAt);
+        if (remaining > 0) {
+          await new Promise((resolve) => setTimeout(resolve, remaining));
+        }
+      }
+
+      // Ada request yang lebih baru, abaikan hasil ini
+      if (id !== requestId.current) return;
+
       setRows(result.rows);
     } catch (err) {
+      if (id !== requestId.current) return;
+
       setError(
         err instanceof Error ? err.message : "Gagal memuat data."
       );
       setRows([]);
+    } finally {
+      if (id === requestId.current) setTableLoading(false);
     }
+  }
+
+  function switchTab(next: Kind) {
+    if (next === kind) return;
+
+    // Kosongkan data lama agar tidak tampil dengan kolom tab yang salah,
+    // lalu tampilkan loading sampai data tab baru selesai dimuat
+    setRows([]);
+    setError("");
+    setForm(emptyForm);
+    setTableLoading(true);
+    setKind(next);
   }
 
   useEffect(() => {
@@ -205,7 +254,7 @@ export default function AdminPage() {
       setForm(emptyForm);
 
       await loadMasters();
-      await loadRows();
+      await loadRows({ silent: true });
       setSuccess("Data berhasil ditambahkan");
     } catch (err) {
       setError(
@@ -258,7 +307,7 @@ export default function AdminPage() {
 
       closeEdit();
       await loadMasters();
-      await loadRows();
+      await loadRows({ silent: true });
       setSuccess("Data berhasil diperbarui");
     } catch (err) {
       setModalError(
@@ -301,7 +350,7 @@ export default function AdminPage() {
 
       closeDelete();
       await loadMasters();
-      await loadRows();
+      await loadRows({ silent: true });
       setSuccess("Data berhasil dihapus");
     } catch (err) {
       setModalError(
@@ -348,7 +397,7 @@ export default function AdminPage() {
       });
 
       closeDeleteAll();
-      await loadRows();
+      await loadRows({ silent: true });
       setSuccess(result.message || "Semua data penumpang dihapus");
     } catch (err) {
       setModalError(
@@ -462,11 +511,13 @@ export default function AdminPage() {
   const deleteAllReady =
     deleteAllText.trim().toUpperCase() === DELETE_ALL_KEYWORD;
 
+  const columnCount = kind === "checkins" ? 8 : kind === "poolings" ? 3 : 4;
+
   return (
     <main className="flex min-h-screen flex-col bg-black text-white">
       <style>{animationCss}</style>
 
-      <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-6 pb-32 sm:px-6 sm:py-8 sm:pb-36 lg:px-8">
 
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4">
@@ -503,7 +554,7 @@ export default function AdminPage() {
         </header>
 
         {/* Filter / form tambah data */}
-        <section className={panelClass}>
+        <section key={`filter-${kind}`} className={`${panelClass} sg-fade-in`}>
           {kind === "checkins" ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <label className={labelClass}>
@@ -593,7 +644,7 @@ export default function AdminPage() {
         </section>
 
         {/* Tabel data */}
-        <section className={panelClass}>
+        <section className={panelClass} aria-busy={tableLoading}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold">{sectionTitle}</h2>
@@ -603,8 +654,12 @@ export default function AdminPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full border border-slate-600 bg-[#20242c] px-3 py-1.5 text-sm font-medium text-slate-300 ">
-                {rows.length} data
+              <span className="inline-flex min-w-[4.5rem] items-center justify-center rounded-full border border-slate-600 bg-[#20242c] px-3 py-1.5 text-sm font-medium text-slate-300 ">
+                {tableLoading ? (
+                  <span className="h-3 w-10 animate-pulse rounded bg-slate-600" />
+                ) : (
+                  `${rows.length} data`
+                )}
               </span>
 
               {kind === "checkins" && (
@@ -614,10 +669,10 @@ export default function AdminPage() {
                     className={successButtonClass}
                     onClick={downloadExcel}
                     disabled={exporting}
+                    aria-label="Unduh Excel"
                     title="Unduh seluruh data penumpang (semua tanggal) dalam format Excel"
                   >
-                    <DownloadIcon />
-                    {exporting ? "" : ""}
+                    {exporting ? <MiniSpinner /> : <DownloadIcon />}
                   </button>
 
                   <button
@@ -625,10 +680,10 @@ export default function AdminPage() {
                     className={dangerOutlineButtonClass}
                     onClick={openDeleteAll}
                     disabled={exporting}
+                    aria-label="Hapus semua data penumpang"
                     title="Hapus seluruh data penumpang (semua tanggal)"
                   >
                     <TrashIcon />
-                    
                   </button>
                 </>
               )}
@@ -674,124 +729,137 @@ export default function AdminPage() {
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-700/70">
-                {rows.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="transition hover:bg-white/[0.025]"
-                  >
-                    {kind === "checkins" ? (
-                      <>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-300">
-                          {r.travel_date}
-                        </td>
-                        <td className="px-4 py-3.5 font-medium text-white">
-                          {r.profiles?.full_name ?? "—"}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.profiles?.sid ?? "—"}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.buses?.code} — {r.buses?.name}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.poolings?.name}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.shifts?.name}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3.5 text-slate-400">
-                          {new Date(r.checked_in_at).toLocaleString(
-                            "id-ID"
-                          )}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <DeleteButton
-                            onClick={() =>
-                              openDelete(
-                                r.id,
-                                r.profiles?.full_name ?? "check-in ini"
-                              )
-                            }
-                          />
-                        </td>
-                      </>
-                    ) : kind === "buses" ? (
-                      <>
-                        <td className="px-4 py-3.5 font-semibold text-blue-300">
-                          {r.code}
-                        </td>
-                        <td className="px-4 py-3.5 text-white">
-                          {r.name}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.capacity}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <RowActions
-                            onEdit={() => openEdit(r)}
-                            onDelete={() =>
-                              openDelete(r.id, `${r.code} — ${r.name}`)
-                            }
-                          />
-                        </td>
-                      </>
-                    ) : kind === "poolings" ? (
-                      <>
-                        <td className="px-4 py-3.5 font-medium text-white">
-                          {r.name}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.location ?? "—"}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <RowActions
-                            onEdit={() => openEdit(r)}
-                            onDelete={() => openDelete(r.id, r.name)}
-                          />
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="px-4 py-3.5 font-medium text-white">
-                          {r.name}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.start_time?.slice(0, 5)}
-                        </td>
-                        <td className="px-4 py-3.5 text-slate-300">
-                          {r.end_time?.slice(0, 5)}
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <RowActions
-                            onEdit={() => openEdit(r)}
-                            onDelete={() => openDelete(r.id, r.name)}
-                          />
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))}
-
-                {rows.length === 0 && (
+              {tableLoading ? (
+                <tbody key={`loading-${kind}`} className="sg-fade-in">
                   <tr>
-                    <td
-                      colSpan={kind === "checkins" ? 8 : 4}
-                      className="px-4 py-12 text-center"
-                    >
-                      <div className="flex flex-col items-center gap-2">
-                        <span className="text-2xl text-slate-600">—</span>
-                        <p className="font-medium text-slate-300">
-                          Tidak ada data.
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Coba ubah tanggal atau filter yang dipilih.
-                        </p>
-                      </div>
+                    <td colSpan={columnCount} className="p-0">
+                      <TableLoading columns={columnCount} />
                     </td>
                   </tr>
-                )}
-              </tbody>
+                </tbody>
+              ) : (
+                <tbody
+                  key={`rows-${kind}`}
+                  className="sg-fade-in divide-y divide-slate-700/70"
+                >
+                  {rows.map((r) => (
+                    <tr
+                      key={r.id}
+                      className="transition hover:bg-white/[0.025]"
+                    >
+                      {kind === "checkins" ? (
+                        <>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-300">
+                            {r.travel_date}
+                          </td>
+                          <td className="px-4 py-3.5 font-medium text-white">
+                            {r.profiles?.full_name ?? "—"}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.profiles?.sid ?? "—"}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.buses?.code} — {r.buses?.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.poolings?.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.shifts?.name}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-slate-400">
+                            {new Date(r.checked_in_at).toLocaleString(
+                              "id-ID"
+                            )}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <DeleteButton
+                              onClick={() =>
+                                openDelete(
+                                  r.id,
+                                  r.profiles?.full_name ?? "check-in ini"
+                                )
+                              }
+                            />
+                          </td>
+                        </>
+                      ) : kind === "buses" ? (
+                        <>
+                          <td className="px-4 py-3.5 font-semibold text-blue-300">
+                            {r.code}
+                          </td>
+                          <td className="px-4 py-3.5 text-white">
+                            {r.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.capacity}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <RowActions
+                              onEdit={() => openEdit(r)}
+                              onDelete={() =>
+                                openDelete(r.id, `${r.code} — ${r.name}`)
+                              }
+                            />
+                          </td>
+                        </>
+                      ) : kind === "poolings" ? (
+                        <>
+                          <td className="px-4 py-3.5 font-medium text-white">
+                            {r.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.location ?? "—"}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <RowActions
+                              onEdit={() => openEdit(r)}
+                              onDelete={() => openDelete(r.id, r.name)}
+                            />
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="px-4 py-3.5 font-medium text-white">
+                            {r.name}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.start_time?.slice(0, 5)}
+                          </td>
+                          <td className="px-4 py-3.5 text-slate-300">
+                            {r.end_time?.slice(0, 5)}
+                          </td>
+                          <td className="px-4 py-3.5">
+                            <RowActions
+                              onEdit={() => openEdit(r)}
+                              onDelete={() => openDelete(r.id, r.name)}
+                            />
+                          </td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+
+                  {rows.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={columnCount}
+                        className="px-4 py-12 text-center"
+                      >
+                        <div className="flex flex-col items-center gap-2">
+                          <span className="text-2xl text-slate-600">—</span>
+                          <p className="font-medium text-slate-300">
+                            Tidak ada data.
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Coba ubah tanggal atau filter yang dipilih.
+                          </p>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              )}
             </table>
           </div>
         </section>
@@ -815,7 +883,7 @@ export default function AdminPage() {
                 title={title}
                 aria-label={title}
                 aria-current={active ? "page" : undefined}
-                onClick={() => setKind(value)}
+                onClick={() => switchTab(value)}
                 className={`flex flex-col items-center justify-center gap-1 rounded-full px-2 py-2.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 ${
                   active
                     ? "bg-white/10 text-blue-400"
@@ -993,8 +1061,10 @@ export default function AdminPage() {
               onClick={downloadExcel}
               disabled={exporting || deletingAll}
             >
-              <DownloadIcon />
-              {exporting ? "Menyiapkan..." : "Download Excel dulu"}
+              {exporting ? <MiniSpinner /> : <DownloadIcon />}
+              <span className="ml-2">
+                {exporting ? "Menyiapkan..." : "Download Excel dulu"}
+              </span>
             </button>
 
             <label className={labelClass}>
@@ -1085,6 +1155,10 @@ const animationCss = `
   100% { opacity: 1; transform: scale(1) translateY(0) }
 }
 @keyframes sg-draw { to { stroke-dashoffset: 0 } }
+@keyframes sg-shimmer {
+  0% { background-position: -400px 0 }
+  100% { background-position: 400px 0 }
+}
 .sg-fade-in { animation: sg-fade-in .18s ease-out both }
 .sg-pop-in { animation: sg-pop-in .25s cubic-bezier(.2,.9,.3,1.2) both }
 .sg-circle {
@@ -1095,7 +1169,60 @@ const animationCss = `
   stroke-dasharray: 40; stroke-dashoffset: 40;
   animation: sg-draw .35s ease-out .55s forwards;
 }
+.sg-skeleton {
+  background: linear-gradient(90deg, #2a2f39 25%, #3a4050 50%, #2a2f39 75%);
+  background-size: 800px 100%;
+  animation: sg-shimmer 1.3s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sg-fade-in, .sg-pop-in, .sg-skeleton { animation: none }
+}
 `;
+
+/* ---------- Loading tabel ---------- */
+
+function TableLoading({ columns }: { columns: number }) {
+  const skeletonRows = 5;
+
+  return (
+    <div role="status" aria-live="polite" className="relative">
+      <span className="sr-only">Memuat data...</span>
+
+      {/* Baris skeleton */}
+      <div className="divide-y divide-slate-700/70" aria-hidden="true">
+        {Array.from({ length: skeletonRows }).map((_, rowIndex) => (
+          <div
+            key={rowIndex}
+            className="grid gap-4 px-4 py-4"
+            style={{
+              gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
+            }}
+          >
+            {Array.from({ length: columns }).map((__, colIndex) => (
+              <div
+                key={colIndex}
+                className="sg-skeleton h-4 rounded-md"
+                style={{
+                  width: `${60 + ((rowIndex * 7 + colIndex * 13) % 35)}%`,
+                  animationDelay: `${(rowIndex + colIndex) * 60}ms`,
+                }}
+              />
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function MiniSpinner() {
+  return (
+    <span
+      className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white"
+      aria-hidden="true"
+    />
+  );
+}
 
 function MasterFields({
   kind,
@@ -1288,7 +1415,7 @@ function DeleteButton({ onClick }: { onClick: () => void }) {
 function DownloadIcon() {
   return (
     <svg
-      className=" h-4 w-4"
+      className="h-4 w-4"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -1305,7 +1432,7 @@ function DownloadIcon() {
 function TrashIcon() {
   return (
     <svg
-      className=" h-4 w-4"
+      className="h-4 w-4"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
