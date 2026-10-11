@@ -36,6 +36,15 @@ type Tab = "jadwal" | "penumpang";
 
 type RealtimeStatus = "connecting" | "live" | "offline";
 
+type PopupState = { type: "success" | "error"; message: string };
+
+// Set true untuk melihat log status realtime di Console browser (F12)
+const DEBUG_REALTIME = true;
+
+function debug(...args: unknown[]) {
+  if (DEBUG_REALTIME) console.log("[realtime]", ...args);
+}
+
 // Nama tabel check-in di Supabase (sesuaikan bila berbeda)
 const CHECKINS_TABLE = "checkins";
 
@@ -105,7 +114,7 @@ export default function JadwalPage() {
   const [passengers, setPassengers] = useState<Passenger[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [success, setSuccess] = useState("");
+  const [popup, setPopup] = useState<PopupState | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingManifest, setLoadingManifest] = useState(false);
 
@@ -175,11 +184,16 @@ export default function JadwalPage() {
   // Selalu menunjuk ke versi terbaru requestManifest (jadwal terkini) tanpa
   // perlu membuat ulang koneksi realtime setiap pilihan jadwal berubah
   const requestManifestRef = useRef(requestManifest);
-  requestManifestRef.current = requestManifest;
 
   // Tab & kelengkapan jadwal terkini, dibaca oleh listener realtime
   const viewRef = useRef({ tab, incomplete: scheduleIncomplete });
-  viewRef.current = { tab, incomplete: scheduleIncomplete };
+
+  // Perbarui ref setelah setiap render (bukan saat render) agar selalu
+  // menunjuk ke nilai terbaru dan aman dengan React Compiler
+  useEffect(() => {
+    requestManifestRef.current = requestManifest;
+    viewRef.current = { tab, incomplete: scheduleIncomplete };
+  });
 
   // Channel broadcast, dipakai juga untuk mengirim sinyal setelah check-in
   const channelRef = useRef<RealtimeChannel | null>(null);
@@ -222,13 +236,17 @@ export default function JadwalPage() {
     void loadInitialData();
   }, [loadInitialData]);
 
-  // Popup sukses hilang otomatis
+  // Popup hasil check-in hilang otomatis (gagal tampil sedikit lebih lama
+  // agar pesannya sempat terbaca)
   useEffect(() => {
-    if (!success) return;
+    if (!popup) return;
 
-    const timer = setTimeout(() => setSuccess(""), 1800);
+    const timer = setTimeout(
+      () => setPopup(null),
+      popup.type === "error" ? 2800 : 1800
+    );
     return () => clearTimeout(timer);
-  }, [success]);
+  }, [popup]);
 
   // REAL-TIME — dua jalur sekaligus:
   //  #1 Perubahan langsung di tabel check-in (sama seperti halaman admin)
@@ -256,7 +274,12 @@ export default function JadwalPage() {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         // Ambil data selama jadwal lengkap, di tab mana pun
-        if (viewRef.current.incomplete) return;
+        if (viewRef.current.incomplete) {
+          debug("sinyal diterima, tapi jadwal belum lengkap → dilewati");
+          return;
+        }
+
+        debug("sinyal diterima → ambil ulang daftar penumpang");
 
         requestManifestRef.current().catch(() => {
           // Refresh latar belakang: abaikan error, data lama tetap tampil
@@ -285,15 +308,24 @@ export default function JadwalPage() {
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: CHECKINS_TABLE },
-          refresh
+          (payload) => {
+            debug("event database:", payload.eventType);
+            refresh();
+          }
         )
-        .subscribe();
+        .subscribe((status, err) => {
+          debug("channel database:", status, err ?? "");
+        });
 
       // #2 Broadcast
       bcChannel = supabase
         .channel(LIVE_CHANNEL)
-        .on("broadcast", { event: BROADCAST_EVENT }, refresh)
+        .on("broadcast", { event: BROADCAST_EVENT }, () => {
+          debug("event broadcast diterima");
+          refresh();
+        })
         .subscribe((status) => {
+          debug("channel broadcast:", status);
           if (cancelled) return;
 
           if (status === "SUBSCRIBED") {
@@ -339,6 +371,7 @@ export default function JadwalPage() {
       // Lewati bila tab browser tidak terlihat atau request sebelumnya belum selesai
       if (document.hidden || pollInFlight.current) return;
 
+      debug("polling cadangan");
       pollInFlight.current = true;
       requestManifestRef
         .current()
@@ -392,12 +425,15 @@ export default function JadwalPage() {
     if (!profile || profile.role !== "karyawan" || submitting) return;
 
     if (!bus || !pooling || !shift || !date) {
-      setError("Lengkapi tanggal, bus, shift, dan pooling.");
+      setPopup({
+        type: "error",
+        message: "Lengkapi tanggal, bus, shift, dan pooling.",
+      });
       return;
     }
 
     setError("");
-    setSuccess("");
+    setPopup(null);
     setSubmitting(true);
 
     try {
@@ -418,7 +454,7 @@ export default function JadwalPage() {
         throw new Error(result.message || "Check-in gagal.");
       }
 
-      setSuccess("Check-in berhasil!");
+      setPopup({ type: "success", message: "Check-in berhasil!" });
 
       // Beri tahu semua halaman yang sedang terbuka agar daftar langsung diperbarui
       void channelRef.current?.send({
@@ -427,11 +463,16 @@ export default function JadwalPage() {
         payload: { at: Date.now() },
       });
 
-      await requestManifest();
+      // Gagal memuat ulang daftar tidak berarti check-in gagal
+      await requestManifest().catch(() => {});
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Terjadi kesalahan saat check-in."
-      );
+      setPopup({
+        type: "error",
+        message:
+          err instanceof Error
+            ? err.message
+            : "Terjadi kesalahan saat check-in.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -921,7 +962,7 @@ export default function JadwalPage() {
       </nav>
 
       {/* Popup sukses animasi ceklis */}
-      {success && <SuccessPopup message={success} />}
+      {popup && <ResultPopup type={popup.type} message={popup.message} />}
     </main>
   );
 }
@@ -945,35 +986,80 @@ const animationCss = `
   stroke-dasharray: 40; stroke-dashoffset: 40;
   animation: sg-draw .35s ease-out .55s forwards;
 }
+.sg-cross-1 {
+  stroke-dasharray: 30; stroke-dashoffset: 30;
+  animation: sg-draw .25s ease-out .55s forwards;
+}
+.sg-cross-2 {
+  stroke-dasharray: 30; stroke-dashoffset: 30;
+  animation: sg-draw .25s ease-out .75s forwards;
+}
+@keyframes sg-shake {
+  0%, 100% { transform: translateX(0) }
+  20% { transform: translateX(-6px) }
+  40% { transform: translateX(6px) }
+  60% { transform: translateX(-4px) }
+  80% { transform: translateX(4px) }
+}
+.sg-shake { animation: sg-shake .4s ease-in-out .55s both }
 @media (prefers-reduced-motion: reduce) {
-  .sg-fade-in, .sg-pop-in { animation: none }
-  .sg-circle, .sg-check { animation: none; stroke-dashoffset: 0 }
+  .sg-fade-in, .sg-pop-in, .sg-shake { animation: none }
+  .sg-circle, .sg-check, .sg-cross-1, .sg-cross-2 {
+    animation: none; stroke-dashoffset: 0
+  }
 }
 `;
 
-function SuccessPopup({ message }: { message: string }) {
+function ResultPopup({
+  type,
+  message,
+}: {
+  type: "success" | "error";
+  message: string;
+}) {
+  const isSuccess = type === "success";
+
   return (
     <div
-      role="status"
-      aria-live="polite"
+      role={isSuccess ? "status" : "alert"}
+      aria-live={isSuccess ? "polite" : "assertive"}
       className="sg-fade-in pointer-events-none fixed inset-0 z-[70] flex items-center justify-center bg-black/60 px-4 backdrop-blur-sm"
     >
-      <div className="sg-pop-in flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border border-emerald-500/20 bg-[#292d35] px-6 py-8 text-center shadow-2xl shadow-black/50">
+      <div
+        className={`sg-pop-in flex w-full max-w-xs flex-col items-center gap-4 rounded-2xl border bg-[#292d35] px-6 py-8 text-center shadow-2xl shadow-black/50 ${
+          isSuccess ? "border-emerald-500/20" : "border-red-500/20"
+        }`}
+      >
         <svg
-          className="h-20 w-20"
+          className={`h-20 w-20 ${isSuccess ? "" : "sg-shake"}`}
           viewBox="0 0 64 64"
           fill="none"
-          stroke="#34d399"
+          stroke={isSuccess ? "#34d399" : "#f87171"}
           strokeWidth="4"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
         >
           <circle className="sg-circle" cx="32" cy="32" r="26" />
-          <path className="sg-check" d="M20 33l8 8 16-17" />
+
+          {isSuccess ? (
+            <path className="sg-check" d="M20 33l8 8 16-17" />
+          ) : (
+            <>
+              <path className="sg-cross-1" d="M23 23l18 18" />
+              <path className="sg-cross-2" d="M41 23L23 41" />
+            </>
+          )}
         </svg>
 
-        <p className="text-base font-bold text-white">{message}</p>
+        <div className="grid gap-1">
+          <p className="text-base font-bold text-white">
+            {isSuccess ? message : "Check-in gagal"}
+          </p>
+          {!isSuccess && (
+            <p className="text-sm text-slate-400">{message}</p>
+          )}
+        </div>
       </div>
     </div>
   );
