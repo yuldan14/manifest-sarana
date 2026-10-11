@@ -48,7 +48,7 @@ export default function LoginPage() {
   const labelClass = "block text-sm font-medium text-slate-300";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 py-10 text-white">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-black px-4 pb-10 pt-20 text-white">
 
       {/* Kontainer login */}
       <div className="relative z-10 w-full max-w-md">

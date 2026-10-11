@@ -668,7 +668,7 @@ export default function AdminPage() {
     <main className="flex min-h-screen flex-col bg-black text-white">
       <style>{animationCss}</style>
 
-      <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 py-6 pb-32 sm:px-6 sm:py-8 sm:pb-36 lg:px-8">
+      <div className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-4 pb-32 pt-20 sm:px-6 sm:pt-20 sm:pb-36 lg:px-8">
 
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4">

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Script from "next/script";
+import ThemeToggle from "@/components/ThemeToggle";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,5 +9,23 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="id"><body>{children}</body></html>;
+  return (
+    <html lang="id" data-theme="dark" suppressHydrationWarning>
+      <body>
+        <ThemeToggle />
+        {children}
+        <Script id="theme-preference" strategy="beforeInteractive">
+          {`try {
+            var theme = localStorage.getItem("manifest-sarana-theme");
+            if (theme === "light" || theme === "dark") {
+              document.documentElement.dataset.theme = theme;
+            }
+            document.documentElement.classList.add("theme-ready");
+          } catch (error) {
+            console.error("Gagal membaca preferensi tema.", error);
+          }`}
+        </Script>
+      </body>
+    </html>
+  );
 }

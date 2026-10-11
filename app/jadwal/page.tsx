@@ -528,7 +528,7 @@ export default function JadwalPage() {
     <main className="flex min-h-screen flex-col bg-black text-gray-100">
       <style>{animationCss}</style>
 
-      <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-5 px-4 py-6 pb-32 md:px-8 md:py-8 md:pb-36">
+      <div className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-5 px-4 pb-32 pt-20 md:px-8 md:pt-20 md:pb-36">
         {/* Header */}
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#343943] bg-[#292d35] p-4 shadow-lg shadow-black/10 md:p-5">
           <div className="flex min-w-0 items-center gap-3">
