@@ -691,7 +691,7 @@ export default function JadwalPage() {
                           d="M5 12l4 4L19 6"
                         />
                       </svg>
-                      Check-in sekarang
+                      Check-in
                     </>
                   )}
                 </button>
@@ -724,7 +724,7 @@ export default function JadwalPage() {
                       />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
-                    Lihat manifest
+                    Manifest
                   </>
                 )}
               </button>
