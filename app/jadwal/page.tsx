@@ -60,6 +60,9 @@ const BROADCAST_EVENT = "checkin-changed";
 const FALLBACK_POLL_LIVE_MS = 5000;
 const FALLBACK_POLL_OFFLINE_MS = 3000;
 
+// Zona waktu acuan untuk "hari ini" (WITA, sesuai Balikpapan)
+const TIME_ZONE = "Asia/Makassar";
+
 // Client Supabase khusus untuk Realtime (satu instance untuk seluruh halaman)
 let supabaseClient: SupabaseClient | null = null;
 
@@ -78,13 +81,12 @@ function getSupabase(): SupabaseClient | null {
   return supabaseClient;
 }
 
+// Tanggal hari ini (YYYY-MM-DD) dengan zona waktu WITA, tidak bergantung
+// pada zona waktu perangkat pengguna
 function getToday() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+  }).format(new Date());
 }
 
 const inputClass =
@@ -109,7 +111,9 @@ export default function JadwalPage() {
   const [bus, setBus] = useState("");
   const [pooling, setPooling] = useState("");
   const [shift, setShift] = useState("");
+  // Tanggal selalu hari ini dan tidak bisa diubah oleh pengguna
   const [date, setDate] = useState(getToday());
+  const dateRef = useRef(date);
 
   const [passengers, setPassengers] = useState<Passenger[]>([]);
   const [error, setError] = useState("");
@@ -235,6 +239,28 @@ export default function JadwalPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadInitialData();
   }, [loadInitialData]);
+
+  // Jaga agar tanggal selalu hari ini, termasuk saat halaman dibiarkan
+  // terbuka melewati pergantian hari (00:00 WITA)
+  useEffect(() => {
+    const sync = () => {
+      const today = getToday();
+
+      if (dateRef.current === today) return;
+
+      dateRef.current = today;
+      setDate(today);
+      setPassengers([]);
+    };
+
+    const interval = setInterval(sync, 60_000);
+    document.addEventListener("visibilitychange", sync);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
 
   // Popup hasil check-in hilang otomatis (gagal tampil sedikit lebih lama
   // agar pesannya sempat terbaca)
@@ -585,8 +611,8 @@ export default function JadwalPage() {
                   : "Check-in penumpang"}
               </h2>
               <p className="mt-1 text-sm text-gray-400">
-                Pilih tanggal, bus, shift, dan pooling untuk melihat daftar
-                penumpang sesuai jadwal.
+                Pilih bus, shift, dan pooling untuk melihat daftar penumpang
+                hari ini.
               </p>
             </div>
 
@@ -595,12 +621,13 @@ export default function JadwalPage() {
                 Tanggal
                 <input
                   type="date"
-                  className={inputClass}
+                  className={`${inputClass} cursor-not-allowed opacity-70`}
                   value={date}
-                  onChange={(event) => {
-                    setDate(event.target.value);
-                    setPassengers([]);
-                  }}
+                  readOnly
+                  tabIndex={-1}
+                  aria-readonly="true"
+                  onKeyDown={(event) => event.preventDefault()}
+                  onClick={(event) => event.preventDefault()}
                 />
               </label>
 
@@ -840,8 +867,8 @@ export default function JadwalPage() {
                   Jadwal belum dipilih
                 </p>
                 <p className="mt-1 text-sm text-gray-500">
-                  Buka tab Jadwal, pilih tanggal, bus, shift, dan pooling, lalu
-                  tekan “Lihat manifest”.
+                  Buka tab Jadwal, pilih bus, shift, dan pooling, lalu tekan
+                  “Manifest”.
                 </p>
               </div>
             ) : (
@@ -880,7 +907,9 @@ export default function JadwalPage() {
                             {passenger.checked_in_at
                               ? new Date(
                                   passenger.checked_in_at
-                                ).toLocaleString("id-ID")
+                                ).toLocaleString("id-ID", {
+                                  timeZone: TIME_ZONE,
+                                })
                               : "—"}
                           </td>
                         </tr>

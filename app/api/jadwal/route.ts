@@ -1,11 +1,17 @@
-
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 
+// Zona waktu acuan untuk "hari ini" (WITA, sesuai Balikpapan).
+// Server (mis. Vercel) biasanya berjalan di UTC, jadi zona waktu ditentukan
+// secara eksplisit agar tanggal tidak meleset di sekitar tengah malam.
+const TIME_ZONE = "Asia/Makassar";
 
-function isValidDate(value: string) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(value);
+// Tanggal hari ini (YYYY-MM-DD) menurut server. Tanggal dari klien diabaikan.
+function getToday() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+  }).format(new Date());
 }
 
 export async function GET(request: NextRequest) {
@@ -32,7 +38,8 @@ export async function GET(request: NextRequest) {
     const busId = params.get("bus") || "";
     const poolingId = params.get("pooling") || "";
     const shiftId = params.get("shift") || "";
-    const date = params.get("date") || "";
+    // Selalu hari ini; parameter "date" dari klien diabaikan
+    const date = getToday();
 
     const [busResult, poolingResult, shiftResult] = await Promise.all([
       supabase
@@ -65,7 +72,7 @@ export async function GET(request: NextRequest) {
       profiles: { full_name: string; sid: string } | null;
     }[] = [];
 
-    if (busId && poolingId && shiftId && isValidDate(date)) {
+    if (busId && poolingId && shiftId) {
       const { data: checkins, error: checkinError } = await supabase
         .from("checkins")
         .select("id,user_id,checked_in_at")
@@ -148,21 +155,19 @@ export async function POST(request: NextRequest) {
 
     const body: unknown = await request.json();
 
+    // Field "date" tidak lagi divalidasi/dipakai: tanggal ditentukan server
     if (
       !body ||
       typeof body !== "object" ||
       !("bus" in body) ||
       !("pooling" in body) ||
       !("shift" in body) ||
-      !("date" in body) ||
       typeof body.bus !== "string" ||
       typeof body.pooling !== "string" ||
       typeof body.shift !== "string" ||
-      typeof body.date !== "string" ||
       !body.bus ||
       !body.pooling ||
-      !body.shift ||
-      !isValidDate(body.date)
+      !body.shift
     ) {
       return NextResponse.json(
         { message: "Data check-in tidak valid." },
@@ -177,7 +182,7 @@ export async function POST(request: NextRequest) {
       bus_id: body.bus,
       pooling_id: body.pooling,
       shift_id: body.shift,
-      travel_date: body.date,
+      travel_date: getToday(),
     });
 
     if (error) {
